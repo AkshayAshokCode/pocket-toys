@@ -62,7 +62,7 @@ fun App(
         Game.BALL_PUZZLE -> BallPuzzleGame(
             services, mixer, layers, back, levels = BallPuzzleLevels.ALL, progressPrefix = "ball.", showPerf = false, onExit = exit,
         )
-        Game.RING_TOSS -> RingTossGame(services, mixer, theme, back, onExit = exit)
+        Game.RING_TOSS -> RingTossGame(services, mixer, back, onExit = exit)
     }
 }
 

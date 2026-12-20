@@ -45,6 +45,13 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.akshayashokcode.pockettoys.board.BoardRenderer
 import com.akshayashokcode.pockettoys.board.BoardTheme
+import com.akshayashokcode.pockettoys.ui.AppStyle
+import com.akshayashokcode.pockettoys.ui.CompleteCard
+import com.akshayashokcode.pockettoys.ui.Label
+import com.akshayashokcode.pockettoys.ui.LevelGrid
+import com.akshayashokcode.pockettoys.ui.Pips
+import com.akshayashokcode.pockettoys.ui.PlayBar
+import androidx.compose.foundation.layout.width
 import com.akshayashokcode.pockettoys.board.RenderLayers
 import com.akshayashokcode.pockettoys.engine.BoardEvents
 import com.akshayashokcode.pockettoys.engine.DexterityBoard
@@ -209,7 +216,8 @@ fun BallPuzzleGame(
     layers: RenderLayers,
     back: BackHandlers,
     levels: List<Level> = Levels.ALL,
-    boardTheme: BoardTheme = BoardTheme(),
+    boardTheme: BoardTheme = BallPuzzleBoard,
+    style: AppStyle = BallPuzzleStyle,
     progressPrefix: String = "",
     showPerf: Boolean = true,
     /** Back to the game menu; null in a single-game app. */
@@ -265,7 +273,7 @@ fun BallPuzzleGame(
         while (true) withFrameNanos(loop.onFrame)
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(theme.background)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
@@ -273,7 +281,9 @@ fun BallPuzzleGame(
         val unit = min(wPx / DESIGN_W, hPx / DESIGN_H)
         fun sp(designPx: Float): TextUnit = with(density) { (designPx * unit).toSp() }
         fun dp(designPx: Float): Dp = with(density) { (designPx * unit).toDp() }
+        val u = Units(::sp, ::dp)
 
+        style.backdrop()
         Canvas(
             Modifier.fillMaxSize().pointerInput(unit) {
                 detectDragGestures(
@@ -289,7 +299,7 @@ fun BallPuzzleGame(
             val mark = TimeSource.Monotonic.markNow()
             val boardPx = DexterityBoard.SIZE * unit
             renderer.prepare(unit, board.level)
-            renderer.draw(this, board, (size.width - boardPx) / 2f, size.height * 0.47f - boardPx / 2f, unit)
+            renderer.draw(this, board, (size.width - boardPx) / 2f, size.height * 0.56f - boardPx / 2f, unit)
             stats.recordDraw(mark.elapsedNow().inWholeMicroseconds / 1000f)
         }
 
@@ -297,65 +307,39 @@ fun BallPuzzleGame(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (showPerf) PerfOverlay(loop, stats, hud, theme, sp(26f), layers) else Spacer(Modifier.height(dp(20f)))
-            if (onExit != null) BackRow("GAMES", sp(36f), dp(16f), theme, onExit) else Spacer(Modifier.height(dp(60f)))
+            if (showPerf) PerfOverlay(loop, stats, hud, theme, sp(26f), layers)
             val index = hud.levelIndex.intValue
-            HudText("${index + 1} · ${levels[index].name.uppercase()}", sp(40f), theme.text.copy(alpha = 0.75f))
+            // RESTART also re-levels: the way the phone is held then becomes flat.
+            PlayBar(
+                u, style, index + 1, levels[index].name, onExit,
+                onRestart = { play(hud.levelIndex.intValue) },
+                onLevels = { hud.pickerOpen.value = true },
+            )
             val tenths = hud.tenths.intValue
-            HudText("${tenths / 10}.${tenths % 10} s", sp(72f), theme.text)
-            val seated = hud.seated.intValue
-            HudText("●".repeat(seated) + "○".repeat(hud.total.intValue - seated), sp(52f), theme.accent)
-            val hint = levels[index].hint
-            if (hint.isNotEmpty()) HudText(hint, sp(32f), theme.text.copy(alpha = 0.6f))
-            Spacer(Modifier.weight(1f))
-            Row(
-                Modifier.padding(bottom = dp(60f)),
-                horizontalArrangement = Arrangement.spacedBy(dp(20f)),
-            ) {
-                val w = dp(340f)
-                val h = dp(110f)
-                // RESTART also re-levels: the way the phone is held then becomes flat.
-                HudButton("RESTART", w, h, sp(36f), theme) { play(hud.levelIndex.intValue) }
-                HudButton("LEVELS", w, h, sp(36f), theme) { hud.pickerOpen.value = true }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("${tenths / 10}.${tenths % 10}", u.sp(64f), style.ink, FontWeight.Black)
+                Label(" s", u.sp(40f), style.inkSoft, FontWeight.Bold)
+                Spacer(Modifier.width(u.dp(36f)))
+                Pips(hud.seated.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
             }
+            val hint = levels[index].hint
+            if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
         }
 
         val solved = hud.solvedSeconds.floatValue
         if (solved >= 0f && !hud.pickerOpen.value) {
             val index = hud.levelIndex.intValue
-            val last = index == levels.lastIndex
-            Box(
-                Modifier.fillMaxSize().background(Color(0x66000000)).clickable(enabled = false) {},
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    Modifier.background(Color(0xE6101215), RoundedCornerShape(dp(28f))).padding(dp(48f)),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    progress.version.intValue
-                    HudText("SOLVED", sp(44f), theme.accent)
-                    HudText(seconds(solved), sp(96f), theme.text)
-                    val best = progress.best(index)
-                    HudText(
-                        if (hud.newBest.value) "New best!" else "Best ${best?.let { seconds(it) } ?: "—"}",
-                        sp(38f), theme.text.copy(alpha = 0.75f),
-                    )
-                    if (last) HudText("Every puzzle solved.", sp(38f), theme.accent)
-                    Spacer(Modifier.height(dp(36f)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(24f))) {
-                        HudButton("RETRY", dp(300f), dp(110f), sp(38f), theme) { play(index) }
-                        if (last) {
-                            HudButton("LEVELS", dp(300f), dp(110f), sp(38f), theme, primary = true) { hud.pickerOpen.value = true }
-                        } else {
-                            HudButton("NEXT", dp(300f), dp(110f), sp(38f), theme, primary = true) { play(index + 1) }
-                        }
-                    }
-                }
-            }
+            progress.version.intValue
+            CompleteCard(
+                u, style, "SOLVED!", solved, progress.best(index), hud.newBest.value,
+                last = index == levels.lastIndex,
+                finale = "You've solved every puzzle!",
+                onRetry = { play(index) }, onNext = { play(index + 1) }, onLevels = { hud.pickerOpen.value = true },
+            )
         }
 
         if (hud.pickerOpen.value) {
-            LevelPicker(levels.map { it.name }, progress, hud.levelIndex.intValue, theme, ::sp, ::dp, onPick = ::play) { hud.pickerOpen.value = false }
+            LevelGrid(u, style, levels.map { it.name }, progress, hud.levelIndex.intValue, onPick = ::play) { hud.pickerOpen.value = false }
         }
 
         if (hud.tuneOpen.value) {

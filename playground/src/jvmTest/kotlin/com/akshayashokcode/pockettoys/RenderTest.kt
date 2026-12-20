@@ -20,6 +20,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 import com.akshayashokcode.pockettoys.engine.Tuning
+import com.akshayashokcode.pockettoys.engine.ringtoss.RingLevels
+import com.akshayashokcode.pockettoys.platform.KeyValueStore
+import com.akshayashokcode.pockettoys.platform.PlatformServices
+import com.akshayashokcode.pockettoys.ringtoss.RingTossApp
+import com.akshayashokcode.pockettoys.ringtoss.RingTossHowTo
+import com.akshayashokcode.pockettoys.ringtoss.RingTossStyle
+import com.akshayashokcode.pockettoys.ui.CompleteCard
+import com.akshayashokcode.pockettoys.ui.HowTo
+import com.akshayashokcode.pockettoys.ui.LevelGrid
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
 import java.io.File
 import java.lang.management.ManagementFactory
 import javax.imageio.ImageIO
@@ -124,15 +135,39 @@ class RenderTest {
         }
     }
 
+    /** Renders [content] for [frames] frames (animations run) and saves the last one. */
+    private fun shot(name: String, frames: Int = 60, content: @Composable () -> Unit) {
+        ImageComposeScene(1080, 2340, Density(2.625f)) { content() }.use { scene ->
+            var t = 0L
+            repeat(frames) { scene.render(t); t += 16_666_667L }
+            ImageIO.write(scene.render(t).toComposeImageBitmap().toAwtImage(), "png", File(outDir, "$name.png"))
+        }
+    }
+
+    /** A store with some progress: the first five levels solved, the sixth open. */
+    private fun storeWithProgress(prefix: String) = MapStore().apply {
+        putFloat("${prefix}progress.unlocked", 5f)
+        putFloat("${prefix}progress.current", 5f)
+        for (i in 0 until 5) putFloat("${prefix}best.$i", 8.4f + i * 3.1f)
+    }
+
     @Test
-    fun levelPickerScreenshot() {
-        ImageComposeScene(1080, 2340, Density(2.625f)) {
-            LevelPicker(
-                BallPuzzleLevels.ALL.map { it.name }, Progress(null, BallPuzzleLevels.ALL.size, unlockAll = true), 3, BoardTheme(),
-                { (it / 2.625f).sp }, { (it / 2.625f).dp }, onPick = {}, onClose = {},
-            )
-        }.use { scene ->
-            ImageIO.write(scene.render(0L).toComposeImageBitmap().toAwtImage(), "png", File(outDir, "picker.png"))
+    fun appFlowScreenshots() {
+        val u = Units({ (it / 2.625f).sp }, { (it / 2.625f).dp })
+        shot("ball-title") { BallPuzzleApp(PlatformServices()) }
+        shot("ring-title") { RingTossApp(PlatformServices()) }
+        shot("ball-title-continue") { BallPuzzleApp(PlatformServices(store = storeWithProgress("ball."))) }
+        for (i in BallPuzzleHowTo.indices) shot("ball-howto-$i", 45) { HowTo(u, BallPuzzleStyle, BallPuzzleHowTo, i, {}, {}) }
+        for (i in RingTossHowTo.indices) shot("ring-howto-$i", 45) { HowTo(u, RingTossStyle, RingTossHowTo, i, {}, {}) }
+        val ballNames = BallPuzzleLevels.ALL.map { it.name }
+        val ringNames = RingLevels.ALL.map { it.name }
+        shot("ball-levels") { LevelGrid(u, BallPuzzleStyle, ballNames, Progress(storeWithProgress("ball."), ballNames.size, prefix = "ball."), 5, {}, {}) }
+        shot("ring-levels") { LevelGrid(u, RingTossStyle, ringNames, Progress(storeWithProgress("rings."), ringNames.size, prefix = "rings."), 5, {}, {}) }
+        shot("ball-complete", 50) {
+            Box { BallPuzzleStyle.backdrop(); CompleteCard(u, BallPuzzleStyle, "SOLVED!", 12.3f, 12.3f, true, false, "", {}, {}, {}) }
+        }
+        shot("ring-complete", 50) {
+            Box { RingTossStyle.backdrop(); CompleteCard(u, RingTossStyle, "ALL RINGS ON!", 21.7f, 18.2f, false, true, "You've cleared every tank!", {}, {}, {}) }
         }
     }
 
@@ -218,4 +253,11 @@ class RenderTest {
         // (Compose's drawImage would add ~112 bytes a call on Skia, which is why the renderer uses brushes.)
         assertTrue(perFrame <= 24.5, "renderer allocates $perFrame bytes per frame")
     }
+}
+
+/** An in-memory store, for screens that show saved progress. */
+private class MapStore : KeyValueStore {
+    private val m = HashMap<String, Float>()
+    override fun getFloat(key: String): Float? = m[key]
+    override fun putFloat(key: String, value: Float) { m[key] = value }
 }

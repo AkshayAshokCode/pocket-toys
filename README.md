@@ -10,7 +10,9 @@ two; they are in the git history (first commit) if ever wanted back.
 ## Layout
 
 ```
-core/            shared by every toy: HUD, progress, sound synthesis, tilt maths,
+core/            shared by every toy: the ui/ kit (title screen, how-to pages, level
+                 grid, play bar, level-complete card, settings), progress, sound
+                 synthesis, tilt maths,
                  GameHost (audio, back, lifecycle), and the platform glue
                  (sensors, audio, haptics, storage) for Android and iOS
 games/
@@ -194,6 +196,25 @@ Ten puzzles in `engine/.../Levels.kt`, easiest first. Level 2 is the prototype's
 
 Each game is a full screen with its own loop. In the playground, system back returns to
 the menu; in a single-game app there's no menu, so back closes the app.
+
+### App flow
+
+A single-game app runs through `ui/GameShell.kt`:
+
+1. **Title screen**: the game's name, a tagline and a moving picture of the toy. It also has
+   PLAY (or CONTINUE, showing the level you're on), LEVELS, sound and vibration toggles,
+   and a help button.
+2. **How to play**: a few illustrated pages. They show the first time PLAY is pressed,
+   and again from the help button. The seen flag is the store key `seen.<prefix>howto`.
+3. **Game**: a play bar at the top (home, level number and name, restart, levels), the
+   timer, and a dot per ball or ring done.
+4. **Level complete**: a card with confetti, the time, a NEW BEST badge, retry and NEXT.
+
+System back steps back one screen at a time; on the title screen it closes the app.
+Each game's look lives in one file: `BallPuzzleLook.kt` (a toy on a wooden desk) and
+`RingTossLook.kt` (a toy at the seaside). Each holds the backdrop, colours, hero picture
+and how-to pages. The render test writes every screen of the flow to
+`playground/build/screenshots`.
 
 | Game | Module | Engine |
 |------|--------|--------|

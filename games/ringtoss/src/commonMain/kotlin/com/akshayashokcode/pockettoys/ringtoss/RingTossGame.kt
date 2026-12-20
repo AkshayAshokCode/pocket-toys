@@ -1,10 +1,6 @@
 package com.akshayashokcode.pockettoys.ringtoss
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,11 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,26 +22,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import com.akshayashokcode.pockettoys.BackHandlers
-import com.akshayashokcode.pockettoys.HudButton
-import com.akshayashokcode.pockettoys.HudText
-import com.akshayashokcode.pockettoys.LevelPicker
 import com.akshayashokcode.pockettoys.Progress
 import com.akshayashokcode.pockettoys.TuningStore
+import com.akshayashokcode.pockettoys.Units
+import com.akshayashokcode.pockettoys.ui.AppStyle
+import com.akshayashokcode.pockettoys.ui.CompleteCard
+import com.akshayashokcode.pockettoys.ui.Label
+import com.akshayashokcode.pockettoys.ui.LevelGrid
+import com.akshayashokcode.pockettoys.ui.Pips
+import com.akshayashokcode.pockettoys.ui.PlayBar
 import com.akshayashokcode.pockettoys.audio.Mixer
-import com.akshayashokcode.pockettoys.board.BoardTheme
 import com.akshayashokcode.pockettoys.engine.Tuning
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingEvents
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingLevels
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingTank
 import com.akshayashokcode.pockettoys.platform.PlatformServices
 import com.akshayashokcode.pockettoys.platform.SensorSample
-import com.akshayashokcode.pockettoys.seconds
 import kotlin.math.min
 
 /** HUD state, from tank events and the frame loop. */
@@ -106,9 +102,9 @@ private class RingLoop(
 fun RingTossGame(
     services: PlatformServices,
     mixer: Mixer?,
-    theme: BoardTheme,
     back: BackHandlers,
-    /** Back to the game menu; null in a single-game app. */
+    style: AppStyle = RingTossStyle,
+    /** Back to the title screen or the game menu; null hides the home button. */
     onExit: (() -> Unit)? = null,
 ) {
     val tuning = remember { Tuning().also { TuningStore.load(services.store, it) } }
@@ -151,17 +147,19 @@ fun RingTossGame(
         while (true) withFrameNanos(loop.onFrame)
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(BACKDROP)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
         val unit = min(wPx / 1080f, hPx / 1920f)
         fun sp(px: Float): TextUnit = with(density) { (px * unit).toSp() }
         fun dp(px: Float): Dp = with(density) { (px * unit).toDp() }
+        val u = Units(::sp, ::dp)
         val insets = WindowInsets.safeDrawing
         val topInset = insets.getTop(density).toFloat()
         val bottomInset = insets.getBottom(density).toFloat()
 
+        style.backdrop()
         Canvas(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 // Both thumbs at once: each touch presses whichever button it's on.
@@ -190,79 +188,48 @@ fun RingTossGame(
             },
         ) {
             loop.tick.longValue // redraw every frame; nothing recomposes
-            renderer.layout(size.width, size.height, topInset + 300f * unit, bottomInset + 24f * unit, unit)
+            renderer.layout(size.width, size.height, topInset + 330f * unit, bottomInset + 40f * unit, unit)
             renderer.draw(this, tank, bubbles)
         }
 
         Column(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = dp(8f)),
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = dp(24f)), verticalAlignment = Alignment.CenterVertically) {
-                if (onExit != null) {
-                    Box(Modifier.clickable(onClick = onExit).padding(dp(16f))) {
-                        HudText("‹ GAMES", sp(36f), theme.text.copy(alpha = 0.8f))
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                HudButton("RESTART", dp(220f), dp(84f), sp(30f), theme) { play(hud.levelIndex.intValue) }
-                Spacer(Modifier.padding(dp(8f)))
-                HudButton("LEVELS", dp(200f), dp(84f), sp(30f), theme) { hud.pickerOpen.value = true }
-            }
             val index = hud.levelIndex.intValue
-            HudText("${index + 1} · ${RingLevels.ALL[index].name.uppercase()}", sp(40f), theme.text.copy(alpha = 0.75f))
+            val lv = RingLevels.ALL[index]
+            PlayBar(
+                u, style, index + 1, lv.name, onExit,
+                onRestart = { play(hud.levelIndex.intValue) },
+                onLevels = { hud.pickerOpen.value = true },
+            )
             val tenths = hud.tenths.intValue
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HudText("${tenths / 10}.${tenths % 10} s", sp(60f), theme.text)
-                Spacer(Modifier.padding(dp(18f)))
-                val scored = hud.scored.intValue
-                HudText("●".repeat(scored) + "○".repeat((hud.total.intValue - scored).coerceAtLeast(0)), sp(48f), theme.accent)
+                Label("${tenths / 10}.${tenths % 10}", u.sp(64f), style.ink, FontWeight.Black)
+                Label(" s", u.sp(40f), style.inkSoft, FontWeight.Bold)
+                Spacer(Modifier.width(u.dp(36f)))
+                Pips(hud.scored.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
             }
-            val lv = RingLevels.ALL[index]
             val hint = lv.hint.ifEmpty { if (lv.sorts) "each ring on its own colour" else "" }
-            if (hint.isNotEmpty()) HudText(hint, sp(28f), theme.text.copy(alpha = 0.6f))
+            if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
         }
 
         val solved = hud.solvedSeconds.floatValue
         if (solved >= 0f && !hud.pickerOpen.value) {
             val index = hud.levelIndex.intValue
-            val last = index == RingLevels.ALL.lastIndex
-            Box(
-                Modifier.fillMaxSize().background(Color(0x66000000)).clickable(enabled = false) {},
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    Modifier.background(Color(0xE6101215), RoundedCornerShape(dp(28f))).padding(dp(48f)),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    progress.version.intValue
-                    HudText("ALL RINGS ON!", sp(44f), theme.accent)
-                    HudText(seconds(solved), sp(96f), theme.text)
-                    val best = progress.best(index)
-                    HudText(
-                        if (hud.newBest.value) "New best!" else "Best ${best?.let { seconds(it) } ?: "—"}",
-                        sp(38f), theme.text.copy(alpha = 0.75f),
-                    )
-                    if (last) HudText("Every tank cleared.", sp(38f), theme.accent)
-                    Spacer(Modifier.height(dp(36f)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(24f))) {
-                        HudButton("RETRY", dp(300f), dp(110f), sp(38f), theme) { play(index) }
-                        if (last) {
-                            HudButton("LEVELS", dp(300f), dp(110f), sp(38f), theme, primary = true) { hud.pickerOpen.value = true }
-                        } else {
-                            HudButton("NEXT", dp(300f), dp(110f), sp(38f), theme, primary = true) { play(index + 1) }
-                        }
-                    }
-                }
-            }
+            progress.version.intValue
+            CompleteCard(
+                u, style, "ALL RINGS ON!", solved, progress.best(index), hud.newBest.value,
+                last = index == RingLevels.ALL.lastIndex,
+                finale = "You've cleared every tank!",
+                onRetry = { play(index) }, onNext = { play(index + 1) }, onLevels = { hud.pickerOpen.value = true },
+            )
         }
 
         if (hud.pickerOpen.value) {
-            LevelPicker(RingLevels.ALL.map { it.name }, progress, hud.levelIndex.intValue, theme, ::sp, ::dp, onPick = ::play) {
+            LevelGrid(u, style, RingLevels.ALL.map { it.name }, progress, hud.levelIndex.intValue, onPick = ::play) {
                 hud.pickerOpen.value = false
             }
         }
     }
 }
-
-private val BACKDROP = Color(0xFF1B2230)
