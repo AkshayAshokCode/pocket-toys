@@ -33,20 +33,12 @@ import com.akshayashokcode.pockettoys.board.BoardTheme
 import com.akshayashokcode.pockettoys.board.RenderLayers
 import com.akshayashokcode.pockettoys.platform.PlatformServices
 import com.akshayashokcode.pockettoys.ringtoss.RingTossGame
-import com.akshayashokcode.pockettoys.copyme.CopyMeGame
-import com.akshayashokcode.pockettoys.carrom.CarromGame
-import com.akshayashokcode.pockettoys.marbles.MarblesGame
-import com.akshayashokcode.pockettoys.top.SpinningTopGame
 import kotlin.math.min
 
 /** Every toy in the playground. Store names are decided per app at release. */
 enum class Game(val title: String, val blurb: String) {
     BALL_PUZZLE("Ball Puzzle", "Tilt the balls into the dimples, past the holes"),
     RING_TOSS("Ring Toss", "Pump the water jets, tilt to land the rings"),
-    COPY_ME("Copy Me", "Watch the lights, play the tune back"),
-    CARROM("Carrom", "Flick the striker, pot the coins, cover the queen"),
-    MARBLES("Marbles", "Knock them out of the ring, or into the pit"),
-    SPINNING_TOP("Spinning Top", "Wind it, throw it, tilt it into the rivals"),
 }
 
 /**
@@ -71,10 +63,6 @@ fun App(
             services, mixer, layers, back, levels = BallPuzzleLevels.ALL, progressPrefix = "ball.", showPerf = false, onExit = exit,
         )
         Game.RING_TOSS -> RingTossGame(services, mixer, theme, back, onExit = exit)
-        Game.COPY_ME -> CopyMeGame(services, mixer, theme, back, onExit = exit)
-        Game.CARROM -> CarromGame(services, mixer, theme, back, onExit = exit)
-        Game.MARBLES -> MarblesGame(services, mixer, theme, back, onExit = exit)
-        Game.SPINNING_TOP -> SpinningTopGame(services, mixer, theme, back, onExit = exit)
     }
 }
 

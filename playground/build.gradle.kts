@@ -31,10 +31,6 @@ kotlin {
         commonMain.dependencies {
             api(projects.games.ballpuzzle)
             api(projects.games.ringtoss)
-            api(projects.games.carrom)
-            api(projects.games.marbles)
-            api(projects.games.spinningtop)
-            api(projects.games.copyme)
         }
         jvmTest.dependencies {
             implementation(libs.kotlin.test)

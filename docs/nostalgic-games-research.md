@@ -48,4 +48,4 @@ On 2026-12-20, after play-testing, the set was trimmed to the toys with the most
 - Slide Puzzle and Caterpillar were removed: they felt basic.
 - Hole Maze was folded into Ball Puzzle as alternating levels.
 
-Next to build, chosen by the user: Carrom, Spinning Top, Kite Fight, Marbles.
+Built after this research: Carrom, Spinning Top and Marbles (Kite Fight was not started). On 2026-12-20 the project narrowed to Ball Puzzle and Ring Toss, and the others were removed; they remain in the git history.

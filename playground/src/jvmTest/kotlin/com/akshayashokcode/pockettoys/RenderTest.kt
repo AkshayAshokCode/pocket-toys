@@ -115,7 +115,7 @@ class RenderTest {
     @Test
     fun appScreenshots() {
         // Galaxy M21: 1080 × 2340 px at 420 dpi.
-        for ((name, game) in listOf("menu" to null, "app" to Game.BALL_PUZZLE, "ringtoss" to Game.RING_TOSS, "copyme" to Game.COPY_ME, "carrom" to Game.CARROM, "marbles" to Game.MARBLES, "top" to Game.SPINNING_TOP)) {
+        for ((name, game) in listOf("menu" to null, "app" to Game.BALL_PUZZLE, "ringtoss" to Game.RING_TOSS)) {
             ImageComposeScene(1080, 2340, Density(2.625f)) { App(startGame = game) }.use { scene ->
                 var t = 0L
                 repeat(90) { scene.render(t); t += 16_666_667L }

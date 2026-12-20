@@ -1,8 +1,11 @@
 # Pocket Toys
 
 Nostalgic childhood toys for Android and iPhone, in Kotlin and Compose Multiplatform.
-Each toy is a game of its own and can ship as its own app; the playground app holds them
-all behind a menu, for trying them out before deciding which to publish.
+Two toys, each its own app: **Ball Puzzle** (tilt steel balls into dimples, past holes)
+and **Ring Toss** (the water ring-toss toy). The playground app holds both behind a menu.
+
+Carrom, Marbles, Spinning Top and Copy Me were built and later removed to focus on these
+two; they are in the git history (first commit) if ever wanted back.
 
 ## Layout
 
@@ -13,13 +16,10 @@ core/            shared by every toy: HUD, progress, sound synthesis, tilt maths
 games/
   ballpuzzle/    each game: its physics and rules (engine package, plain Kotlin,
   ringtoss/      no Compose) and its screen. Each exports <Name>App(services) for
-  carrom/        Android and <Name>ViewController() in an iOS framework
-  marbles/
-  spinningtop/
-  copyme/
+                 Android and <Name>ViewController() in an iOS framework
 playground/      every toy behind one menu (App.kt), and the render and audio tests
 apps/            one thin Android app per toy, plus apps/playground
-iosApp/          the Xcode project (currently the playground)
+ios/             one Xcode project per toy, plus ios/playground
 docs/            research notes
 ```
 
@@ -29,15 +29,13 @@ game.
 
 ### Apps
 
-| App | Android module | App ID | iOS framework |
-|-----|----------------|--------|---------------|
-| Ball Puzzle | `:apps:ballpuzzle` | `com.akshayashokcode.pockettoys.ballpuzzle` | `BallPuzzle` |
-| Ring Toss | `:apps:ringtoss` | `com.akshayashokcode.pockettoys.ringtoss` | `RingToss` |
-| Carrom | `:apps:carrom` | `com.akshayashokcode.pockettoys.carrom` | `Carrom` |
-| Marbles | `:apps:marbles` | `com.akshayashokcode.pockettoys.marbles` | `Marbles` |
-| Spinning Top | `:apps:spinningtop` | `com.akshayashokcode.pockettoys.spinningtop` | `SpinningTop` |
-| Copy Me | `:apps:copyme` | `com.akshayashokcode.pockettoys.copyme` | `CopyMe` |
-| Pocket Toys (playground) | `:apps:playground` | `com.akshayashokcode.pockettoys.playground` | `Shared` |
+| App | Android | iOS (Xcode project) | App / bundle ID |
+|-----|---------|---------------------|-----------------|
+| Ball Puzzle | `:apps:ballpuzzle` | `ios/ballpuzzle` | `com.akshayashokcode.pockettoys.ballpuzzle` |
+| Ring Toss | `:apps:ringtoss` | `ios/ringtoss` | `com.akshayashokcode.pockettoys.ringtoss` |
+| Pocket Toys (playground, dev only) | `:apps:playground` | `ios/playground` | `com.akshayashokcode.pockettoys.playground` |
+
+The iOS bundle IDs get the team ID appended (`Config.xcconfig`) during development.
 
 App names and icons are placeholders until each app's store release. An app ID can't
 change after its first store upload, so settle it before then.
@@ -48,9 +46,10 @@ Each Android app is a `GameActivity` subclass (in `core`) with one line of conte
 class MainActivity : GameActivity({ services, _ -> RingTossApp(services) })
 ```
 
-To add an iOS app for a toy: add a target to the Xcode project whose build phase runs
-`./gradlew :games:<toy>:embedAndSignAppleFrameworkForXcode`, import the framework, and
-show `<Name>ViewControllerKt.<Name>ViewController()`.
+Each iOS project is the same small SwiftUI shell: its build phase runs
+`./gradlew :games:<toy>:embedAndSignAppleFrameworkForXcode`, and `ContentView.swift`
+shows `<Name>ViewControllerKt.<Name>ViewController()`. Name, bundle ID and team are in
+its `Configuration/Config.xcconfig`. To add a toy, copy `ios/ringtoss` and change those.
 
 ## Build and test
 
@@ -63,12 +62,12 @@ Rosetta and makes Kotlin/Native skip the iOS Simulator tests. Android Studio's J
     ./gradlew :apps:ringtoss:installDebug    # one app on the phone
     ./gradlew assembleDebug                  # every app
 
-iOS: open `iosApp/iosApp.xcodeproj` in Xcode; set your team in
-`iosApp/Configuration/Config.xcconfig` to run on a phone.
+iOS: open `ios/<app>/iosApp.xcodeproj` in Xcode and run; the team is set in each
+project's `Configuration/Config.xcconfig`.
 
 Debug launch extras (every app): `--ez unlockAll true` opens every level, `--ei level N`
 starts on level N+1, `--ez touchTilt true` tilts by dragging, `--ez logTilt true` logs the
-sensors. The playground also takes `--es game RING_TOSS|COPY_ME|CARROM|MARBLES|SPINNING_TOP|BALL_PUZZLE`
+sensors. The playground also takes `--es game RING_TOSS|BALL_PUZZLE`
 to open a game straight away. For example:
 
     adb shell am start -n com.akshayashokcode.pockettoys.ringtoss/.MainActivity --ez unlockAll true
@@ -200,12 +199,8 @@ the menu; in a single-game app there's no menu, so back closes the app.
 |------|--------|--------|
 | Ball Puzzle | `games/ballpuzzle` | `engine/DexterityBoard.kt`, `Levels.kt`, `HoleMazes.kt` |
 | Ring Toss | `games/ringtoss` | `engine/ringtoss/RingTank.kt`, `RingLevel.kt` |
-| Copy Me | `games/copyme` | `engine/copyme/CopyMe.kt` |
-| Carrom | `games/carrom` | `engine/carrom/Carrom.kt`, `CarromLevels.kt` |
-| Marbles | `games/marbles` | `engine/marbles/Marbles.kt`, `MarbleLevels.kt` |
-| Spinning Top | `games/spinningtop` | `engine/top/SpinningTop.kt`, `TopLevels.kt` |
 
-Every game has 12 levels (Ball Puzzle has 22), each harder than the last. Each game's
+Ring Toss has 12 levels and Ball Puzzle 22, each harder than the last. Each game's
 test suite has a `levelsGetHarder` test that scores difficulty and fails if a level is
 easier than the one before it. Progress is saved per game under a key prefix:
 
@@ -213,10 +208,6 @@ easier than the one before it. Progress is saved per game under a key prefix:
 |------|--------|
 | Ball Puzzle | `ball.` |
 | Ring Toss | `rings.` |
-| Copy Me | `copy.` |
-| Carrom | `carrom.` |
-| Marbles | `marbles.` |
-| Spinning Top | `top.` |
 
 ### Ring Toss
 
@@ -233,17 +224,6 @@ Tipping the phone moves the tank's "down", which steers the sinking rings.
   swim across as moving obstacles. The jets stream bubbles.
 - Debug launch: `adb shell am start -n com.akshayashokcode.pockettoys.ringtoss/.MainActivity`.
 
-### Copy Me
-
-A light-and-tune memory toy. The toy plays a growing sequence of pads, and you play it
-back. Across the levels:
-- more pads (4, 5, then 6) and faster playback
-- a backwards round
-- pads that shuffle after each round
-- a sound-only round with no lights
-
-You get 3 lives per level.
-
 ### Hole Maze levels (inside Ball Puzzle)
 
 Ball Puzzle's level list (`BallPuzzleLevels`) alternates the dimple puzzles with hole
@@ -254,65 +234,3 @@ line at a set spacing, so the levels get harder by tightening those two numbers.
 Red flags are checkpoints. Roll over one and falling in a hole restarts you there. The
 last level has no checkpoints.
 
-### Carrom
-
-A carrom board seen from above. The striker is heavier than the coins, and everything
-slows with constant friction, like a powdered board.
-
-How you play:
-- Slide the bar under the board to move the striker along the baseline.
-- Pull back anywhere on the board to aim; the guide line runs to the first coin the striker would hit.
-- Let go to flick.
-
-The rules:
-- Each level asks you to pot N whites within M strikes.
-- Potting a black or the striker is a foul and costs a strike.
-- On queen levels, the queen must be covered: pot a white on the same strike or the next, or she goes back to the centre.
-
-`CarromTest.levelsGetHarder` plays every level with two bots that try shots on a copy of
-the board: a careful one (60 tries per strike) and a careless one (5 tries). A careful
-player must win at least half the time. Difficulty, scored from both bots' win rates,
-must not drop from one level to the next.
-
-### Marbles
-
-The playground marble game on a patch of dirt, seen from above.
-
-How you play:
-- Before the first shot, drag the big shooter marble along the chalk line.
-- Pull back anywhere to aim, and let go to shoot.
-- After that, you shoot from wherever your shooter stopped.
-
-The level types:
-- **Ring levels:** knock marbles out of the chalk ring.
-- **Pit levels:** knock marbles into the pit. A marble faster than `PIT_CAPTURE` skips over the hole with a rattle. Dropping your own shooter in is a foul and costs a shot.
-
-The field has:
-- stones, which marbles bounce off
-- sand patches, where marbles stop dead
-- on some levels, a gold marble that must be among those you take
-
-Marbles clink with their own glass sound, `Sfx.GLASS`, and the mixer's noise channel
-rumbles while they roll. `MarblesTest.levelsGetHarder` checks the difficulty curve with
-the same careful and careless bots as Carrom.
-
-### Spinning Top
-
-The string-wound top fight, in a tin basin or a chalk circle on the ground.
-
-How you play:
-- Circle your finger round your top to wind the string, up to 5 wraps. More wraps means more spin.
-- Pull back in a straight line and let go to throw it into the dish.
-- Tilt the phone to steer. Neutral is wherever the phone is at the moment of the throw. With no tilt sensor, drag to steer.
-
-The rules:
-- Spin drains slowly, and faster with every clash and rim hit. A top with no spin left topples.
-- Last top spinning wins.
-- Heavier rivals hit harder and lose less spin in clashes. Keen rivals hunt your top.
-- **No rim** levels have a chalk circle instead of a basin, and a top pushed over it is out.
-- Wooden posts stand in some dishes.
-
-`TopTest.levelsGetHarder` plays each level with a hands-off player (throw and never
-steer) and a steering player that picks the best of three tactics: hold the middle,
-slip away from stronger tops, or let it ride. The steering player must win at least
-40% of the time, and difficulty must not drop from one level to the next.
