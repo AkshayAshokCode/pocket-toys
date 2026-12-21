@@ -10,7 +10,7 @@ interface Tilt {
     val tiltX: Float
     /** Board-plane gravity as sin(angle): +y = bottom edge down. Zero inside the dead zone. */
     val tiltY: Float
-    /** Total tilt away from the neutral pose, in degrees (dead zone not applied). */
+    /** Total tilt away from flat, in degrees (dead zone not applied). */
     val tiltDeg: Float
     /** Shake strength in m/s² (acceleration beyond gravity). */
     val jolt: Float

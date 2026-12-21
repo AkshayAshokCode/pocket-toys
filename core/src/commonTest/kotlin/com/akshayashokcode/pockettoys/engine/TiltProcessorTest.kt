@@ -21,10 +21,21 @@ class TiltProcessorTest {
     }
 
     @Test
-    fun firstReadingIsLevel() {
-        feed(xDeg = 25f, yDeg = 10f)
+    fun flatIsLevel() {
+        feed()
         assertEquals(0f, p.tiltX, 1e-5f)
         assertEquals(0f, p.tiltY, 1e-5f)
+        assertEquals(0f, p.tiltDeg, 0.01f)
+    }
+
+    @Test
+    fun startingPoseDoesNotMoveTheReference() {
+        // Held at an angle from the very first reading: still counts as tilted.
+        feed(xDeg = 25f, yDeg = 10f)
+        assertEquals(sin(25f * DEG) * cos(10f * DEG), p.tiltX, 1e-4f)
+        assertEquals(sin(10f * DEG), p.tiltY, 1e-4f)
+        // Laid flat afterwards: level.
+        feed()
         assertEquals(0f, p.tiltDeg, 0.01f)
     }
 
@@ -53,23 +64,11 @@ class TiltProcessorTest {
     }
 
     @Test
-    fun neutralPoseHeldAtAnAngleCountsAsLevel() {
+    fun heldAtAnAngleReadsThatAngle() {
         feed(yDeg = 35f)
         feed(yDeg = 35f)
-        assertEquals(0f, p.tiltDeg, 0.01f)
-        feed(yDeg = 45f)
-        assertEquals(10f, p.tiltDeg, 0.05f)
+        assertEquals(35f, p.tiltDeg, 0.05f)
         assertEquals(1f, p.tiltY / kotlin.math.abs(p.tiltY))
-    }
-
-    @Test
-    fun calibrateTakesTheNextReadingAsLevel() {
-        feed()
-        feed(xDeg = 12f)
-        assertEquals(12f, p.tiltDeg, 0.01f)
-        p.calibrate()
-        feed(xDeg = 12f)
-        assertEquals(0f, p.tiltDeg, 0.01f)
     }
 
     @Test
@@ -112,7 +111,8 @@ class TiltProcessorTest {
     @Test
     fun ignoresEmptyReadings() {
         p.update(0f, 0f, 0f, 0f, 0f, 0f, false, 1f / 60f)
+        assertEquals(0f, p.tiltDeg)
         feed(xDeg = 20f)
-        assertEquals(0f, p.tiltDeg, 0.01f, "first real reading becomes level")
+        assertEquals(20f, p.tiltDeg, 0.01f)
     }
 }

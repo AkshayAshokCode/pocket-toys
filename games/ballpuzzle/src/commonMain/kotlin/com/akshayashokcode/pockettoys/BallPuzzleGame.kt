@@ -133,9 +133,8 @@ private class GameLoop(
     var sensorsLive = false
         private set
 
-    /** The LEVEL button: the current pose becomes flat. */
+    /** A fresh start: lets go of any drag-to-tilt. Flat on the ground is always level. */
     fun level() {
-        processor.calibrate()
         touch.release()
     }
 
