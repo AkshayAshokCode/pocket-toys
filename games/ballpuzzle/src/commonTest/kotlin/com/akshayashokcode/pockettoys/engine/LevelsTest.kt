@@ -177,7 +177,46 @@ class LevelsTest {
         val early = all.take(4).map { it.traps.size }.average()
         val late = all.takeLast(4).map { it.traps.size }.average()
         assertTrue(late > early * 2, "holes: early $early, late $late")
-        assertTrue(all.last().checkpoints == null, "the last level has no checkpoints")
+        // A checkpoint on every turn, none elsewhere.
+        for (level in all + dailies.filter { it.guide != null }) {
+            val g = level.guide!!
+            val turns = g.copyOfRange(2, g.size - 2)
+            assertEquals(turns.toList(), (level.checkpoints ?: FloatArray(0)).toList(), "${level.name}: a flag at every turn")
+        }
+    }
+
+    @Test
+    fun checkpointsCountOnlyInOrderAndOpenTheGoal() {
+        val level = HoleMazes.ALL.first { (it.checkpoints?.size ?: 0) >= 4 }
+        val cp = level.checkpoints!!
+        val b = board(level)
+        val ball = b.balls[0]
+        tilt.set(0f)
+        fun putAt(x: Float, y: Float) { ball.x = x; ball.y = y; ball.vx = 0f; ball.vy = 0f; b.step(STEP) }
+        // A short cut to the second flag doesn't count, and leaves the first red.
+        putAt(cp[2], cp[3])
+        assertFalse(b.checkpointReached[1])
+        assertEquals(0, b.nextCheckpoint)
+        // The goal is shut: a ball resting on it isn't seated.
+        val goal = level.holes[0]
+        assertFalse(b.goalOpen)
+        putAt(goal.x, goal.y)
+        repeat(240) { b.step(STEP) }
+        assertEquals(0, b.seatedCount, "goal shut until every flag is green")
+        // In order, each one turns green and becomes the restart.
+        for (k in 0 until cp.size / 2) {
+            putAt(cp[2 * k], cp[2 * k + 1])
+            assertTrue(b.checkpointReached[k], "flag $k")
+            assertEquals(cp[2 * k], ball.startX)
+        }
+        assertTrue(b.goalOpen)
+        putAt(goal.x, goal.y)
+        repeat(240) { b.step(STEP) }
+        assertEquals(1, b.seatedCount, "goal open once every flag is green")
+        // Starting over turns them all red again.
+        b.restart()
+        assertFalse(b.goalOpen)
+        assertTrue(b.checkpointReached.none { it })
     }
 
     @Test

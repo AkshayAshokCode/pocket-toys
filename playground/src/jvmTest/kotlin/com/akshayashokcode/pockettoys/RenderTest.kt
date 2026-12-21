@@ -119,6 +119,20 @@ class RenderTest {
     }
 
     @Test
+    fun checkpointFlagsTurnGreen() {
+        val level = com.akshayashokcode.pockettoys.engine.HoleMazes.ALL.first { it.name == "Four Rows" }
+        val board = DexterityBoard(Tuning(), FixedTilt(), random = Random(3), level = level)
+        val cp = level.checkpoints!!
+        // The first flag reached; the rest still red, the goal still shut.
+        for (k in 0..0) {
+            board.placeBalls(floatArrayOf(cp[2 * k], cp[2 * k + 1]))
+            board.step(DexterityBoard.STEP)
+        }
+        val image = renderBoard(board, BoardRenderer(BallPuzzleBoard), 900)
+        ImageIO.write(image.toAwtImage(), "png", File(outDir, "maze-flags.png"))
+    }
+
+    @Test
     fun obstaclePhysicsAllocatesNothingPerFrame() {
         for (name in listOf("Bumpers", "Gauntlet", "Trapdoors")) {
             val tilt = FixedTilt()

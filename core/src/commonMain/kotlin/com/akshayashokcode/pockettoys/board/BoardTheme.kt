@@ -34,6 +34,8 @@ data class BoardTheme(
     /** The painted path on maze boards, and its checkpoint flags. */
     val guide: Color = Color(0xFF3A2A1A),
     val flag: Color = Color(0xFFC8402E),
+    /** A checkpoint flag once the ball has reached it. */
+    val flagDone: Color = Color(0xFF2FA84F),
 ) {
     companion object {
         /** The wooden tilt-maze: pale maple board, dark walnut frame, brass-free. */

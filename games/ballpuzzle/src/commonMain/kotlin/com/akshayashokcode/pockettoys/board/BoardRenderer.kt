@@ -170,8 +170,43 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
             translate(ox, oy)
             scale(scale, scale, pivot = Offset.Zero)
         }) {
+            if (board.level.checkpoints != null) drawFlags(board)
             if (layers.balls) drawBalls(board)
             drawGlare()
+        }
+    }
+
+    /** A flag shape with its pole's foot at the origin. Built once; drawn translated. */
+    private val flagPath = Path().apply { moveTo(-8f, -26f); lineTo(20f, -17f); lineTo(-8f, -8f); close() }
+    private val flagRed = theme.flag
+    private val flagGreen = theme.flagDone
+    private val flagRedSpot = theme.flag.copy(alpha = 0.25f)
+    private val flagGreenSpot = theme.flagDone.copy(alpha = 0.35f)
+    private val goalCover = theme.board.copy(alpha = 0.72f)
+    private val goalRing = Stroke(width = 5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f)))
+
+    /**
+     * Checkpoint flags: red until the ball reaches them, then green. Until all are green
+     * the goal is covered over, a dashed ring showing where it will open.
+     */
+    private fun DrawScope.drawFlags(board: DexterityBoard) {
+        val cp = board.level.checkpoints ?: return
+        val reached = board.checkpointReached
+        for (k in 0 until cp.size / 2) {
+            val x = cp[2 * k]
+            val y = cp[2 * k + 1]
+            val done = k < reached.size && reached[k]
+            drawCircle(if (done) flagGreenSpot else flagRedSpot, radius = 34f, center = Offset(x, y))
+            drawLine(theme.guide, Offset(x - 8f, y + 18f), Offset(x - 8f, y - 26f), strokeWidth = 4f, cap = StrokeCap.Round)
+            translate(x, y) { drawPath(flagPath, if (done) flagGreen else flagRed) }
+        }
+        if (!board.goalOpen) {
+            val holes = board.holes
+            for (i in 0 until holes.size) {
+                val c = Offset(holes[i].x, holes[i].y)
+                drawCircle(goalCover, radius = HOLE_RADIUS + 6f, center = c)
+                drawCircle(theme.guide.copy(alpha = 0.5f), radius = HOLE_RADIUS, center = c, style = goalRing)
+            }
         }
     }
 
@@ -223,17 +258,7 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
             style = Stroke(width = 9f, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(26f, 20f))),
         )
         drawCircle(theme.guide.copy(alpha = 0.6f), radius = 34f, center = Offset(g[0], g[1]), style = Stroke(6f))
-        val cp = level.checkpoints ?: return
-        for (k in 0 until cp.size / 2) {
-            val x = cp[2 * k]
-            val y = cp[2 * k + 1]
-            drawCircle(theme.flag.copy(alpha = 0.25f), radius = 30f, center = Offset(x, y))
-            drawLine(theme.guide, Offset(x - 8f, y + 18f), Offset(x - 8f, y - 26f), strokeWidth = 4f, cap = StrokeCap.Round)
-            drawPath(
-                Path().apply { moveTo(x - 8f, y - 26f); lineTo(x + 20f, y - 17f); lineTo(x - 8f, y - 8f); close() },
-                theme.flag,
-            )
-        }
+        // The checkpoint flags change colour, so they're drawn every frame (drawFlags).
     }
 
     private fun DrawScope.drawHoles(level: Level) {

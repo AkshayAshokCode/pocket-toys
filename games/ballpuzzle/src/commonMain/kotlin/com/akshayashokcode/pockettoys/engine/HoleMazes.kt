@@ -37,29 +37,31 @@ object HoleMazes {
 
     val ALL: List<Level> = listOf(
         build("Straight Line", floatArrayOf(110f, 480f, 850f, 480f), gap = 165f, spacing = 230f, hint = "roll the ball along the line to the goal"),
-        build("Round the Corner", floatArrayOf(110f, 150f, 820f, 150f, 820f, 850f), gap = 150f, spacing = 210f),
+        build(
+            "Round the Corner", floatArrayOf(110f, 150f, 820f, 150f, 820f, 850f), gap = 150f, spacing = 210f,
+            hint = "reach the flag to turn it green and open the goal",
+        ),
         build("Zed", floatArrayOf(110f, 150f, 850f, 150f, 110f, 810f, 850f, 810f), gap = 140f, spacing = 190f),
         build(
-            "S-Bend", serpentine(3), gap = 130f, spacing = 175f,
-            checkpoints = floatArrayOf(R, 480f), hint = "the flag is a checkpoint: fall in and you restart there",
+            "S-Bend", serpentine(3), gap = 130f, spacing = 175f, hint = "fall in and you restart at the last green flag",
         ),
         build(
             "Spiral", floatArrayOf(110f, 110f, 850f, 110f, 850f, 850f, 110f, 850f, 110f, 330f, 630f, 330f, 630f, 630f, 330f, 630f, 330f, 480f),
-            gap = 105f, spacing = 165f, checkpoints = floatArrayOf(110f, 850f, 630f, 630f),
+            gap = 105f, spacing = 165f,
         ),
-        build("Four Rows", serpentine(4), gap = 112f, spacing = 155f, checkpoints = floatArrayOf(L, 360f, R, 600f)),
-        build("Narrow S", serpentine(3), gap = 100f, spacing = 135f, walls = rowWalls(3), checkpoints = floatArrayOf(R, 480f)),
+        build("Four Rows", serpentine(4), gap = 112f, spacing = 155f),
+        build("Narrow S", serpentine(3), gap = 100f, spacing = 135f, walls = rowWalls(3)),
         build(
             "Saw Teeth", floatArrayOf(100f, 130f, 290f, 830f, 480f, 130f, 670f, 830f, 860f, 130f),
-            gap = 100f, spacing = 140f, checkpoints = floatArrayOf(480f, 130f),
+            gap = 100f, spacing = 140f,
         ),
         build(
             "Tight Spiral", floatArrayOf(110f, 110f, 850f, 110f, 850f, 850f, 110f, 850f, 110f, 330f, 630f, 330f, 630f, 630f, 330f, 630f, 330f, 480f),
-            gap = 92f, spacing = 125f, checkpoints = floatArrayOf(110f, 850f),
+            gap = 92f, spacing = 125f,
         ),
-        build("Five Rows", serpentine(5), gap = 88f, spacing = 125f, checkpoints = floatArrayOf(L, 300f, L, 660f)),
-        build("The Long Way", serpentine(5), gap = 84f, spacing = 112f, checkpoints = floatArrayOf(R, 480f)),
-        build("Master Maze", serpentine(5), gap = 80f, spacing = 100f, hint = "no checkpoints. good luck"),
+        build("Five Rows", serpentine(5), gap = 88f, spacing = 125f),
+        build("The Long Way", serpentine(5), gap = 84f, spacing = 112f),
+        build("Master Maze", serpentine(5), gap = 80f, spacing = 100f, hint = "a flag on every turn. no short cuts"),
     )
 
     /**
@@ -73,9 +75,10 @@ object HoleMazes {
         gap: Float,
         spacing: Float,
         walls: List<Wall> = emptyList(),
-        checkpoints: FloatArray? = null,
         hint: String = "",
     ): Level {
+        // A checkpoint at every turn of the path, so it can't be cut short.
+        val checkpoints = if (path.size > 4) path.copyOfRange(2, path.size - 2) else null
         val traps = ArrayList<Trap>()
         val sx = path[0]
         val sy = path[1]

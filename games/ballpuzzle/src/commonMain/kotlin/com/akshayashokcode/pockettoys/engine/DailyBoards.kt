@@ -52,10 +52,8 @@ object DailyBoards {
         val path = if (r.nextBoolean()) FloatArray(path0.size) { if (it % 2 == 0) DexterityBoard.SIZE - path0[it] else path0[it] } else path0
         val gap = 100f + r.nextFloat() * 35f
         val spacing = 140f + r.nextFloat() * 45f
-        // A checkpoint at a corner half-way along the long paths.
-        val corners = path.size / 2
-        val checkpoints = if (corners >= 5) floatArrayOf(path[2 * (corners / 2)], path[2 * (corners / 2) + 1]) else null
-        return HoleMazes.build(name, path, gap, spacing, checkpoints = checkpoints)
+        // build() puts a checkpoint at every turn.
+        return HoleMazes.build(name, path, gap, spacing)
     }
 
     private fun board(r: Random): Level {

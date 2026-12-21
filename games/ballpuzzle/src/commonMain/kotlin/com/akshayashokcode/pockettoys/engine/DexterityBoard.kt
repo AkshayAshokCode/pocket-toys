@@ -62,6 +62,15 @@ class DexterityBoard(
     /** Which checkpoints have been reached, for drawing and events. */
     var checkpointReached = BooleanArray(0); private set
 
+    /**
+     * The checkpoint to reach next. Checkpoints count only in order, so a short cut past
+     * one leaves it (and every later one) red.
+     */
+    var nextCheckpoint = 0; private set
+
+    /** The goal takes a ball only once every checkpoint is reached. */
+    val goalOpen: Boolean get() = nextCheckpoint >= checkpointReached.size
+
     /** Seconds since the start, frozen once solved. */
     var elapsed = 0f; private set
     var isSolved = false; private set
@@ -91,6 +100,7 @@ class DexterityBoard(
     fun restart() {
         for (h in holes) h.occupant = -1
         checkpointReached = BooleanArray((checkpoints?.size ?: 0) / 2)
+        nextCheckpoint = 0
         val starts = level.starts
         for ((i, b) in balls.withIndex()) {
             b.isSeated = false
@@ -234,6 +244,8 @@ class DexterityBoard(
     }
 
     private fun holeInteraction(b: Ball, ballIndex: Int, h: Float) {
+        // Until every checkpoint is green the goal is flat board: the ball rolls over it.
+        if (!goalOpen) return
         for (i in 0 until holes.size) {
             val hole = holes[i]
             val dx = b.x - hole.x
@@ -288,19 +300,18 @@ class DexterityBoard(
         }
     }
 
+    /** Reaching the next checkpoint turns it green and makes it the ball's new start. */
     private fun checkCheckpoints(b: Ball) {
         val cp = checkpoints ?: return
-        for (k in 0 until cp.size / 2) {
-            val dx = b.x - cp[2 * k]
-            val dy = b.y - cp[2 * k + 1]
-            if (dx * dx + dy * dy > CHECKPOINT_RADIUS * CHECKPOINT_RADIUS) continue
-            if (b.startX == cp[2 * k] && b.startY == cp[2 * k + 1]) continue
-            b.startX = cp[2 * k]; b.startY = cp[2 * k + 1]
-            if (!checkpointReached[k]) {
-                checkpointReached[k] = true
-                events.checkpoint()
-            }
-        }
+        val k = nextCheckpoint
+        if (k >= cp.size / 2) return
+        val dx = b.x - cp[2 * k]
+        val dy = b.y - cp[2 * k + 1]
+        if (dx * dx + dy * dy > CHECKPOINT_RADIUS * CHECKPOINT_RADIUS) return
+        b.startX = cp[2 * k]; b.startY = cp[2 * k + 1]
+        checkpointReached[k] = true
+        nextCheckpoint = k + 1
+        events.checkpoint()
     }
 
     /** Drops into the trap, then comes back at the start once the start is clear. */
@@ -598,7 +609,7 @@ class DexterityBoard(
         /** No ball moves faster than this (25 px a step), so none can pass through a wall. */
         const val MAX_SPEED = 6000f
         const val TRAP_RADIUS = 32f
-        const val CHECKPOINT_RADIUS = 40f
+        const val CHECKPOINT_RADIUS = 60f
         /** How hard a trap's rim tips a ball toward the drop, px/s². */
         const val TRAP_PULL = 2600f
         /** Seconds to drop out of sight through a trap. */
