@@ -51,6 +51,11 @@ import com.akshayashokcode.pockettoys.ui.Label
 import com.akshayashokcode.pockettoys.ui.LevelGrid
 import com.akshayashokcode.pockettoys.ui.Pips
 import com.akshayashokcode.pockettoys.ui.PlayBar
+import com.akshayashokcode.pockettoys.ui.Session
+import com.akshayashokcode.pockettoys.ui.TargetBadge
+import com.akshayashokcode.pockettoys.ui.goalText
+import com.akshayashokcode.pockettoys.engine.BallTargets
+import com.akshayashokcode.pockettoys.engine.DailyBoards
 import androidx.compose.foundation.layout.width
 import com.akshayashokcode.pockettoys.board.RenderLayers
 import com.akshayashokcode.pockettoys.engine.BoardEvents
@@ -79,6 +84,8 @@ private class Hud : BoardEvents {
     val tenths = mutableIntStateOf(0)
     val solvedSeconds = mutableFloatStateOf(-1f)
     val newBest = mutableStateOf(false)
+    /** Names of what the last solve unlocked, if anything. */
+    val unlocked = mutableStateOf("")
     val levelIndex = mutableIntStateOf(0)
     val pickerOpen = mutableStateOf(false)
     /** Records the solve; set once the progress store exists. */
@@ -222,22 +229,44 @@ fun BallPuzzleGame(
     showPerf: Boolean = true,
     /** Back to the game menu; null in a single-game app. */
     onExit: (() -> Unit)? = null,
+    /** The level list, or one day's daily puzzle. */
+    session: Session = Session(-1),
 ) {
-    val theme = remember { boardTheme }
+    val store = services.store
+    val daily = session.isDaily
+    // A daily is a one-level list of its own; its record is kept apart from the levels'.
+    val playLevels = remember { if (daily) listOf(DailyBoards.level(session.dailyDay)) else levels }
+    val targets = remember { playLevels.map { BallTargets.of(it) } }
+    val levelTargets = remember { levels.map { BallTargets.of(it) } }
+    val record = remember { if (daily) DailyRecord(store, progressPrefix, session.dailyDay) else null }
+    val collection = remember { Collection(store, progressPrefix, BallPuzzleUnlocks, services.unlockAll) }
     val tuning = remember { Tuning().also { TuningStore.load(services.store, it) } }
     val touch = remember { TouchTilt(tuning) }
     val processor = remember { TiltProcessor(tuning) }
     val tiltSource = if (services.touchTilt) null else services.tilt
     val feedback = remember { Feedback(tuning, mixer, services.haptics) }
-    val progress = remember { Progress(services.store, levels.size, services.unlockAll, prefix = progressPrefix) }
+    val progress = remember { Progress(store, levels.size, services.unlockAll, prefix = progressPrefix) }
+    fun starsNow() = totalStars(progress, levelTargets, DailyRecord.totalStars(store, progressPrefix))
+    // The player's ball finish and frame colour, when playing on the standard board.
+    val theme = remember {
+        if (boardTheme !== BallPuzzleBoard) boardTheme else {
+            val stars = starsNow()
+            ballPuzzleBoard(collection.selected(BallFinishes, stars), collection.selected(FrameColours, stars))
+        }
+    }
     val hud = remember {
         Hud().also { h ->
-            h.levelIndex.intValue = services.startLevel.takeIf { it in levels.indices } ?: progress.current
-            h.onSolved = { seconds -> progress.solved(h.levelIndex.intValue, seconds) }
+            h.levelIndex.intValue = if (daily) 0 else services.startLevel.takeIf { it in levels.indices } ?: progress.current
+            h.onSolved = { seconds ->
+                val before = starsNow()
+                val best = record?.record(seconds, targets[0].stars(seconds)) ?: progress.solved(h.levelIndex.intValue, seconds)
+                h.unlocked.value = collection.openedBetween(before, starsNow()).joinToString(", ") { it.name }
+                best
+            }
         }
     }
     val board = remember {
-        DexterityBoard(tuning, touch.tilt, BothEvents(hud, feedback), level = levels[hud.levelIndex.intValue])
+        DexterityBoard(tuning, touch.tilt, BothEvents(hud, feedback), level = playLevels[hud.levelIndex.intValue])
     }
     val renderer = remember { BoardRenderer(theme, layers) }
     val stats = remember { FrameStats() }
@@ -249,9 +278,9 @@ fun BallPuzzleGame(
         hud.solvedSeconds.floatValue = -1f
         hud.pickerOpen.value = false
         hud.levelIndex.intValue = index
-        progress.current = index
+        if (!daily) progress.current = index
         loop.level()
-        if (board.level === levels[index]) board.restart() else board.load(levels[index])
+        if (board.level === playLevels[index]) board.restart() else board.load(playLevels[index])
         stats.reset() // a clean measuring window per run
     }
 
@@ -311,9 +340,10 @@ fun BallPuzzleGame(
             val index = hud.levelIndex.intValue
             // RESTART also re-levels: the way the phone is held then becomes flat.
             PlayBar(
-                u, style, index + 1, levels[index].name, onExit,
+                u, style, index + 1, playLevels[index].name, onExit,
                 onRestart = { play(hud.levelIndex.intValue) },
-                onLevels = { hud.pickerOpen.value = true },
+                onLevels = if (daily) null else ({ hud.pickerOpen.value = true }),
+                caption = if (daily) "DAILY #${Days.number(session.dailyDay)}" else "LEVEL ${index + 1}",
             )
             val tenths = hud.tenths.intValue
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -321,8 +351,10 @@ fun BallPuzzleGame(
                 Label(" s", u.sp(40f), style.inkSoft, FontWeight.Bold)
                 Spacer(Modifier.width(u.dp(36f)))
                 Pips(hud.seated.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
+                Spacer(Modifier.width(u.dp(36f)))
+                TargetBadge(targets[index], tenths / 10f, u, style)
             }
-            val hint = levels[index].hint
+            val hint = playLevels[index].hint
             if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
         }
 
@@ -330,16 +362,35 @@ fun BallPuzzleGame(
         if (solved >= 0f && !hud.pickerOpen.value) {
             val index = hud.levelIndex.intValue
             progress.version.intValue
+            val t = targets[index]
+            val best = if (record != null) record.best(record.today) else progress.best(index)
+            val last = !daily && index == playLevels.lastIndex
+            val unlocked = hud.unlocked.value
             CompleteCard(
-                u, style, "SOLVED!", solved, progress.best(index), hud.newBest.value,
-                last = index == levels.lastIndex,
-                finale = "You've solved every puzzle!",
-                onRetry = { play(index) }, onNext = { play(index + 1) }, onLevels = { hud.pickerOpen.value = true },
+                u, style, if (daily) "DAILY DONE!" else "SOLVED!", solved, best, hud.newBest.value,
+                stars = t.stars(solved),
+                goal = goalText(t, best),
+                note = when {
+                    unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
+                    record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"
+                    last -> "You've solved every puzzle!"
+                    else -> ""
+                },
+                nextLabel = if (daily) "DONE" else if (last) "LEVELS" else "NEXT",
+                big = last || unlocked.isNotEmpty(),
+                onRetry = { play(index) },
+                onNext = {
+                    when {
+                        daily -> onExit?.invoke() ?: play(0)
+                        last -> hud.pickerOpen.value = true
+                        else -> play(index + 1)
+                    }
+                },
             )
         }
 
         if (hud.pickerOpen.value) {
-            LevelGrid(u, style, levels.map { it.name }, progress, hud.levelIndex.intValue, onPick = ::play) { hud.pickerOpen.value = false }
+            LevelGrid(u, style, levels.map { it.name }, progress, levelTargets, hud.levelIndex.intValue, onPick = ::play) { hud.pickerOpen.value = false }
         }
 
         if (hud.tuneOpen.value) {

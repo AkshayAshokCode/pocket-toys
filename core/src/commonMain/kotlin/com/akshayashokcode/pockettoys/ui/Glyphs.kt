@@ -14,7 +14,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Small line icons, drawn rather than loaded, so they scale crisply and need no assets. */
-enum class Glyph { HOME, RESTART, LEVELS, SOUND_ON, SOUND_OFF, VIBRATE_ON, VIBRATE_OFF, HELP, PLAY, LOCK, CHECK, CLOSE, NEXT }
+enum class Glyph { HOME, RESTART, LEVELS, SOUND_ON, SOUND_OFF, VIBRATE_ON, VIBRATE_OFF, HELP, PLAY, LOCK, CHECK, CLOSE, NEXT, STAR, FLAME, CALENDAR, GIFT }
 
 /** Draws [g] centred in this scope's size, in [color]. */
 fun DrawScope.drawGlyph(g: Glyph, color: Color) {
@@ -95,5 +95,46 @@ fun DrawScope.drawGlyph(g: Glyph, color: Color) {
             drawLine(color, p(0.18f, -0.18f), p(-0.18f, 0.18f), w, StrokeCap.Round)
         }
         Glyph.NEXT -> drawPath(path(-0.08f, -0.2f, 0.12f, 0f, -0.08f, 0.2f), color, style = line)
+        Glyph.STAR -> drawPath(starPath(c, s * 0.46f), color, style = Fill)
+        Glyph.FLAME -> {
+            val outer = Path().apply {
+                moveTo(p(0f, 0.3f).x, p(0f, 0.3f).y)
+                cubicTo(p(-0.3f, 0.3f).x, p(-0.3f, 0.3f).y, p(-0.3f, 0.02f).x, p(-0.3f, 0.02f).y, p(-0.16f, -0.12f).x, p(-0.16f, -0.12f).y)
+                cubicTo(p(-0.12f, -0.02f).x, p(-0.12f, -0.02f).y, p(-0.06f, 0f).x, p(-0.06f, 0f).y, p(-0.06f, 0f).x, p(-0.06f, 0f).y)
+                cubicTo(p(-0.1f, -0.2f).x, p(-0.1f, -0.2f).y, p(0.02f, -0.3f).x, p(0.02f, -0.3f).y, p(0.06f, -0.34f).x, p(0.06f, -0.34f).y)
+                cubicTo(p(0.06f, -0.18f).x, p(0.06f, -0.18f).y, p(0.3f, -0.1f).x, p(0.3f, -0.1f).y, p(0.28f, 0.08f).x, p(0.28f, 0.08f).y)
+                cubicTo(p(0.27f, 0.22f).x, p(0.27f, 0.22f).y, p(0.16f, 0.3f).x, p(0.16f, 0.3f).y, p(0f, 0.3f).x, p(0f, 0.3f).y)
+                close()
+            }
+            drawPath(outer, color, style = Fill)
+        }
+        Glyph.CALENDAR -> {
+            drawRoundRect(color, p(-0.24f, -0.18f), Size(s * 0.48f, s * 0.42f), androidx.compose.ui.geometry.CornerRadius(s * 0.06f), style = line)
+            drawLine(color, p(-0.24f, -0.05f), p(0.24f, -0.05f), w)
+            drawLine(color, p(-0.12f, -0.27f), p(-0.12f, -0.15f), w, StrokeCap.Round)
+            drawLine(color, p(0.12f, -0.27f), p(0.12f, -0.15f), w, StrokeCap.Round)
+            for (i in -1..1) drawCircle(color, w * 0.55f, p(i * 0.12f, 0.1f))
+        }
+        Glyph.GIFT -> {
+            drawRoundRect(color, p(-0.22f, -0.04f), Size(s * 0.44f, s * 0.3f), androidx.compose.ui.geometry.CornerRadius(s * 0.04f), style = line)
+            drawRoundRect(color, p(-0.27f, -0.14f), Size(s * 0.54f, s * 0.11f), androidx.compose.ui.geometry.CornerRadius(s * 0.03f), style = Fill)
+            drawLine(color, p(0f, -0.14f), p(0f, 0.26f), w)
+            val r = s * 0.07f
+            drawCircle(color, r, p(-0.08f, -0.21f), style = line)
+            drawCircle(color, r, p(0.08f, -0.21f), style = line)
+        }
     }
+}
+
+/** A five-pointed star of outer radius [r] around [c]. */
+fun starPath(c: Offset, r: Float): Path = Path().apply {
+    val inner = r * 0.48f
+    for (k in 0 until 10) {
+        val a = (-PI / 2 + k * PI / 5).toFloat()
+        val rr = if (k % 2 == 0) r else inner
+        val x = c.x + cos(a) * rr
+        val y = c.y + sin(a) * rr * 1.0f + r * 0.08f
+        if (k == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
 }

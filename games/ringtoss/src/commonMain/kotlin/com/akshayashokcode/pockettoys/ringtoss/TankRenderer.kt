@@ -47,7 +47,17 @@ class TankLayout {
  * and bubbles, and two big round buttons. The tank is drawn in tank units under one
  * scale transform. Brushes and strokes are built once.
  */
-class TankRenderer {
+/** The toy's colours the player can change: the ring set and the plastic case. */
+class TankSkin(val rings: List<Color>, val shellLight: Color, val shellDark: Color) {
+    /** The buttons' rim: the case colour, darker. */
+    val rim = Color(shellDark.red * 0.6f, shellDark.green * 0.6f, shellDark.blue * 0.6f, 1f)
+
+    companion object {
+        val DEFAULT = TankSkin(TankRenderer.RING_COLORS, Color(0xFFF2B33D), Color(0xFFD98A1E))
+    }
+}
+
+class TankRenderer(private val skin: TankSkin = TankSkin.DEFAULT) {
     val layout = TankLayout()
     private val pressed = BooleanArray(2)
 
@@ -55,7 +65,7 @@ class TankRenderer {
         0f to Color(0xFF7FD3EC), 0.55f to Color(0xFF3A9CC9), 1f to Color(0xFF1C5F8F),
         startY = 0f, endY = HEIGHT + 44f,
     )
-    private val shell = Brush.verticalGradient(0f to SHELL_LIGHT, 1f to SHELL_DARK)
+    private val shell = Brush.verticalGradient(0f to skin.shellLight, 1f to skin.shellDark)
     private val ringStroke = Stroke(width = END_R * 2f * 0.92f)
     private val ringShine = Stroke(width = END_R * 0.45f)
     private val bubbleStroke = Stroke(width = 2.2f)
@@ -208,7 +218,7 @@ class TankRenderer {
         val pegs = tank.level.pegs
         for (k in pegs.indices) {
             val p = pegs[k]
-            val base = if (p.color >= 0) RING_COLORS[p.color] else PEG
+            val base = if (p.color >= 0) skin.rings[p.color] else PEG
             val w = PEG_R * 2f
             drawRoundRect(PEG_SHADE, topLeft = Offset(p.x - PEG_R + 3f, p.tipY - PEG_R), size = Size(w, HEIGHT - p.tipY + PEG_R), cornerRadius = CornerRadius(PEG_R))
             drawRoundRect(base, topLeft = Offset(p.x - PEG_R, p.tipY - PEG_R), size = Size(w - 3f, HEIGHT - p.tipY + PEG_R), cornerRadius = CornerRadius(PEG_R))
@@ -227,7 +237,7 @@ class TankRenderer {
         val rings = tank.rings
         for (i in rings.indices) {
             val r = rings[i]
-            val c = RING_COLORS[r.color % RING_COLORS.size]
+            val c = skin.rings[r.color % skin.rings.size]
             val h = SPAN * PERSPECTIVE
             rotate(r.angle * RAD_TO_DEG, pivot = Offset(r.x, r.y)) {
                 val topLeft = Offset(r.x - SPAN, r.y - h)
@@ -258,7 +268,7 @@ class TankRenderer {
             val r = l.buttonR
             val down = pressed[i]
             drawCircle(Color(0x55000000), radius = r * 1.08f, center = Offset(c.x, c.y + r * 0.12f))
-            drawCircle(BUTTON_RIM, radius = r * 1.06f, center = c)
+            drawCircle(skin.rim, radius = r * 1.06f, center = c)
             val press = if (down) r * 0.06f else 0f
             drawCircle(if (down) BUTTON_DOWN else BUTTON, radius = r * 0.92f, center = Offset(c.x, c.y + press))
             drawCircle(Color(1f, 1f, 1f, if (down) 0.15f else 0.35f), radius = r * 0.35f, center = Offset(c.x - r * 0.3f, c.y - r * 0.35f + press))
@@ -284,8 +294,6 @@ class TankRenderer {
         private val SEAWEED_H = floatArrayOf(150f, 110f, 90f, 120f, 160f)
         private val SHELF = Color(0xFFE9E2D0)
         private val SHELF_TOP = Color(0x66FFFFFF)
-        private val SHELL_LIGHT = Color(0xFFF2B33D)
-        private val SHELL_DARK = Color(0xFFD98A1E)
         private val SHELL_EDGE = Color(0x55FFFFFF)
         private val RAY = Color(1f, 1f, 1f, 0.06f)
         private val GLASS = Color(1f, 1f, 1f, 0.1f)
@@ -299,6 +307,5 @@ class TankRenderer {
         private val BUBBLE_SHINE = Color(1f, 1f, 1f, 0.75f)
         private val BUTTON = Color(0xFFE5483B)
         private val BUTTON_DOWN = Color(0xFFB8352B)
-        private val BUTTON_RIM = Color(0xFF8C5A14)
     }
 }

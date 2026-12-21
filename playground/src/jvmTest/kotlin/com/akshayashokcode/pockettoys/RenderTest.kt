@@ -1,5 +1,18 @@
 package com.akshayashokcode.pockettoys
 
+import com.akshayashokcode.pockettoys.engine.BallTargets
+import com.akshayashokcode.pockettoys.engine.DailyBoards
+import com.akshayashokcode.pockettoys.engine.ringtoss.DailyTanks
+import com.akshayashokcode.pockettoys.engine.ringtoss.RingTargets
+import com.akshayashokcode.pockettoys.ringtoss.RingSets
+import com.akshayashokcode.pockettoys.ringtoss.RingTossGame
+import com.akshayashokcode.pockettoys.ringtoss.RingTossUnlockPreview
+import com.akshayashokcode.pockettoys.ringtoss.RingTossUnlocks
+import com.akshayashokcode.pockettoys.ui.CollectionScreen
+import com.akshayashokcode.pockettoys.ui.DailyScreen
+import com.akshayashokcode.pockettoys.ui.Session
+import com.akshayashokcode.pockettoys.ui.goalText
+import com.akshayashokcode.pockettoys.ui.today
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -12,6 +25,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.use
 import com.akshayashokcode.pockettoys.board.BoardRenderer
 import com.akshayashokcode.pockettoys.board.BoardTheme
+import com.akshayashokcode.pockettoys.board.RenderLayers
 import com.akshayashokcode.pockettoys.engine.DexterityBoard
 import com.akshayashokcode.pockettoys.engine.FixedTilt
 import com.akshayashokcode.pockettoys.engine.Levels
@@ -161,13 +175,64 @@ class RenderTest {
         for (i in RingTossHowTo.indices) shot("ring-howto-$i", 45) { HowTo(u, RingTossStyle, RingTossHowTo, i, {}, {}) }
         val ballNames = BallPuzzleLevels.ALL.map { it.name }
         val ringNames = RingLevels.ALL.map { it.name }
-        shot("ball-levels") { LevelGrid(u, BallPuzzleStyle, ballNames, Progress(storeWithProgress("ball."), ballNames.size, prefix = "ball."), 5, {}, {}) }
-        shot("ring-levels") { LevelGrid(u, RingTossStyle, ringNames, Progress(storeWithProgress("rings."), ringNames.size, prefix = "rings."), 5, {}, {}) }
-        shot("ball-complete", 50) {
-            Box { BallPuzzleStyle.backdrop(); CompleteCard(u, BallPuzzleStyle, "SOLVED!", 12.3f, 12.3f, true, false, "", {}, {}, {}) }
+        val ballTargets = BallPuzzleLevels.ALL.map { BallTargets.of(it) }
+        val ringTargets = RingLevels.ALL.map { RingTargets.of(it) }
+        shot("ball-levels") { LevelGrid(u, BallPuzzleStyle, ballNames, Progress(storeWithProgress("ball."), ballNames.size, prefix = "ball."), ballTargets, 5, {}, {}) }
+        shot("ring-levels") { LevelGrid(u, RingTossStyle, ringNames, Progress(storeWithProgress("rings."), ringNames.size, prefix = "rings."), ringTargets, 5, {}, {}) }
+        shot("ball-complete", 80) {
+            Box {
+                BallPuzzleStyle.backdrop()
+                CompleteCard(u, BallPuzzleStyle, "SOLVED!", 12.3f, 12.3f, true, 3, goalText(Targets(13f, 26f), 12.3f), "Unlocked: Brass!", "NEXT", onRetry = {}, onNext = {})
+            }
         }
-        shot("ring-complete", 50) {
-            Box { RingTossStyle.backdrop(); CompleteCard(u, RingTossStyle, "ALL RINGS ON!", 21.7f, 18.2f, false, true, "You've cleared every tank!", {}, {}, {}) }
+        shot("ring-complete", 80) {
+            Box {
+                RingTossStyle.backdrop()
+                CompleteCard(u, RingTossStyle, "DAILY DONE!", 21.7f, 18.2f, false, 2, goalText(Targets(15f, 30f), 18.2f), "Streak: 4 days", "DONE", onRetry = {}, onNext = {})
+            }
+        }
+        // A player a few days in: levels solved, a streak going, stars to spend.
+        val today = today(PlatformServices())
+        fun playedStore(prefix: String) = storeWithProgress(prefix).also { st ->
+            for (d in today - 4 until today) DailyRecord(st, prefix, d).record(20f + d % 7, 2 + d % 2)
+        }
+        shot("ball-title-meta") { BallPuzzleApp(PlatformServices(store = playedStore("ball."))) }
+        shot("ring-title-meta") { RingTossApp(PlatformServices(store = playedStore("rings."))) }
+        shot("ball-daily") {
+            DailyScreen(u, BallPuzzleStyle, Days.number(today), DailyRecord(playedStore("ball."), "ball.", today), BallTargets.of(DailyBoards.level(today)), { 5 * 3600 + 12 * 60 }, {}, {})
+        }
+        shot("ring-daily") {
+            DailyScreen(u, RingTossStyle, Days.number(today), DailyRecord(playedStore("rings."), "rings.", today), RingTargets.of(DailyTanks.level(today)), { 47 * 60 }, {}, {})
+        }
+        shot("ball-collection") {
+            val st = playedStore("ball.")
+            val c = Collection(st, "ball.", BallPuzzleUnlocks)
+            c.select(BallFinishes, 1)
+            CollectionScreen(u, BallPuzzleStyle, c, 24, { set, i, m -> BallPuzzleUnlockPreview(set, i, m) }, {})
+        }
+        shot("ring-collection") {
+            val c = Collection(playedStore("rings."), "rings.", RingTossUnlocks)
+            CollectionScreen(u, RingTossStyle, c, 16, { set, i, m -> RingTossUnlockPreview(set, i, m) }, {})
+        }
+        // The games themselves: a daily, and in unlocked colours.
+        shot("ball-daily-game", 90) {
+            BallPuzzleGame(PlatformServices(), null, RenderLayers(), BackHandlers(), showPerf = false, onExit = {}, session = Session(today))
+        }
+        shot("ring-daily-game", 90) {
+            RingTossGame(PlatformServices(), null, BackHandlers(), onExit = {}, session = Session(today + 1))
+        }
+        val skinned = MapStore().apply {
+            putFloat("ball.skin.balls", 3f); putFloat("ball.skin.frame", 1f)
+            putFloat("rings.skin.rings", 2f); putFloat("rings.skin.shell", 1f)
+        }
+        shot("ball-skinned", 90) {
+            BallPuzzleGame(PlatformServices(store = skinned, unlockAll = true), null, RenderLayers(), BackHandlers(), progressPrefix = "ball.", showPerf = false, onExit = {})
+        }
+        shot("ring-skinned", 90) {
+            RingTossGame(PlatformServices(store = skinned, unlockAll = true), null, BackHandlers(), onExit = {})
+        }
+        for (k in 0 until 4) shot("ball-daily-kind-$k", 30) {
+            BallPuzzleGame(PlatformServices(), null, RenderLayers(), BackHandlers(), showPerf = false, onExit = {}, session = Session(Days.FIRST + k))
         }
     }
 

@@ -18,6 +18,7 @@ fun androidServices(
     logTilt: Boolean = false,
     unlockAll: Boolean = false,
     startLevel: Int = -1,
+    dayShift: Int = 0,
 ) = PlatformServices(
     tilt = AndroidTiltSource(context),
     audio = AndroidAudioOut(context),
@@ -27,4 +28,6 @@ fun androidServices(
     logTilt = logTilt,
     unlockAll = unlockAll,
     startLevel = startLevel,
+    utcOffsetSeconds = { java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000 },
+    dayShift = dayShift,
 )

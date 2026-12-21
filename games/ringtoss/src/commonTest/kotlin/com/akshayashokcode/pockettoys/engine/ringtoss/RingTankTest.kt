@@ -7,6 +7,7 @@ import com.akshayashokcode.pockettoys.engine.ringtoss.RingTank.Companion.SPAN
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingTank.Companion.STEP
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingTank.Companion.WIDTH
 import kotlin.math.abs
+import com.akshayashokcode.pockettoys.Days
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -217,6 +218,27 @@ class RingTankTest {
     }
 
     @Test
+    fun dailyTanksAreTheSameForEveryoneAndUseEveryKind() {
+        val a = DailyTanks.level(Days.FIRST + 5)
+        val b = DailyTanks.level(Days.FIRST + 5)
+        assertEquals(a.name, b.name)
+        assertEquals(a.pegs.map { it.x }, b.pegs.map { it.x })
+        val week = (Days.FIRST until Days.FIRST + 8).map { DailyTanks.level(it).name }.toSet()
+        assertEquals(4, week.size, "plain, sorting, fish and shelf days")
+        for (d in Days.FIRST until Days.FIRST + 60) {
+            val l = DailyTanks.level(d)
+            if (l.sorts) for (c in l.rings) assertTrue(l.pegs.any { it.color == c }, "${l.name}: ring colour $c has a peg")
+        }
+    }
+
+    @Test
+    fun starTargetsRiseWithTheLevels() {
+        val all = RingLevels.ALL.map { RingTargets.of(it) }
+        assertTrue(all.last().three > all.first().three)
+        for ((l, t) in RingLevels.ALL.zip(all)) println("TARGET ${l.name}: ${t.three} / ${t.two}")
+    }
+
+    @Test
     fun levelsGetHarder() {
         val all = RingLevels.ALL
         assertEquals(12, all.size)
@@ -229,7 +251,8 @@ class RingTankTest {
 
     @Test
     fun everyLevelCanBeSolvedByDroppingRingsOntoTheirPegs() {
-        for (level in RingLevels.ALL) {
+        // Plus two months of daily tanks.
+        for (level in RingLevels.ALL + (Days.FIRST until Days.FIRST + 60).map { DailyTanks.level(it) }) {
             val t = tank(level)
             // Drop each ring, one at a time, over a peg that counts for it.
             for ((i, r) in t.rings.withIndex()) {

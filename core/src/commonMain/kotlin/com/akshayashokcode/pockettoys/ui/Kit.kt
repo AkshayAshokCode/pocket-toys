@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import com.akshayashokcode.pockettoys.Progress
+import com.akshayashokcode.pockettoys.Targets
 import com.akshayashokcode.pockettoys.Units
 import com.akshayashokcode.pockettoys.seconds
 import kotlin.math.PI
@@ -140,7 +141,9 @@ fun PlayBar(
     name: String,
     onHome: (() -> Unit)?,
     onRestart: () -> Unit,
-    onLevels: () -> Unit,
+    onLevels: (() -> Unit)?,
+    /** Over the name: "LEVEL n" unless given. */
+    caption: String = "LEVEL $number",
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = u.dp(36f), vertical = u.dp(12f)),
@@ -148,12 +151,12 @@ fun PlayBar(
     ) {
         if (onHome != null) IconChip(Glyph.HOME, u.dp(120f), style, onClick = onHome) else Spacer(Modifier.width(u.dp(120f)))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Label("LEVEL $number", u.sp(30f), style.inkSoft, FontWeight.Black)
+            Label(caption, u.sp(30f), style.inkSoft, FontWeight.Black)
             Label(name, u.sp(46f), style.ink, FontWeight.ExtraBold)
         }
         IconChip(Glyph.RESTART, u.dp(120f), style, onClick = onRestart)
         Spacer(Modifier.width(u.dp(20f)))
-        IconChip(Glyph.LEVELS, u.dp(120f), style, onClick = onLevels)
+        if (onLevels != null) IconChip(Glyph.LEVELS, u.dp(120f), style, onClick = onLevels) else Spacer(Modifier.width(u.dp(120f)))
     }
 }
 
@@ -175,8 +178,9 @@ fun Pips(done: Int, total: Int, u: Units, color: Color, empty: Color) {
 // ── Level complete ───────────────────────────────────────────────────────────
 
 /**
- * The card when a level is done: the time, a new best, then NEXT. After the last level it
- * says so ([finale]) and offers the level list. Confetti falls behind it.
+ * The card when a level is done: stars, the time, a new best, then the next step.
+ * [goal] says what earns another star; [note] is a line of news under it (an unlock, the
+ * streak, the end of the levels). Confetti falls behind it.
  */
 @Composable
 fun CompleteCard(
@@ -186,27 +190,31 @@ fun CompleteCard(
     solvedSeconds: Float,
     best: Float?,
     newBest: Boolean,
-    last: Boolean,
-    finale: String,
+    stars: Int,
+    goal: String,
+    note: String,
+    nextLabel: String,
+    big: Boolean = false,
     onRetry: () -> Unit,
     onNext: () -> Unit,
-    onLevels: () -> Unit,
 ) {
     val pop = remember { Animatable(0.6f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) }
     Box(Modifier.fillMaxSize().background(style.scrim).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
-        Confetti(style.confetti, if (last) 160 else 90)
+        Confetti(style.confetti, if (big || stars == 3) 160 else 90)
         Column(
             Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - 0.6f) / 0.4f).coerceIn(0f, 1f) }
                 .width(u.dp(860f))
                 .background(style.panel, RoundedCornerShape(u.dp(56f)))
-                .padding(horizontal = u.dp(56f), vertical = u.dp(60f)),
+                .padding(horizontal = u.dp(56f), vertical = u.dp(56f)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Label(headline, u.sp(64f), style.accent, FontWeight.Black)
-            Spacer(Modifier.height(u.dp(18f)))
-            Label(seconds(solvedSeconds), u.sp(120f), style.onPanel, FontWeight.Black)
-            Spacer(Modifier.height(u.dp(10f)))
+            Label(headline, u.sp(60f), style.accent, FontWeight.Black)
+            Spacer(Modifier.height(u.dp(20f)))
+            StarRow(stars, u, 130f, style.star, style.onPanelSoft.copy(alpha = 0.22f), animate = true)
+            Spacer(Modifier.height(u.dp(14f)))
+            Label(seconds(solvedSeconds), u.sp(104f), style.onPanel, FontWeight.Black)
+            Spacer(Modifier.height(u.dp(8f)))
             if (newBest) {
                 Box(Modifier.background(style.accent, RoundedCornerShape(u.dp(30f))).padding(horizontal = u.dp(30f), vertical = u.dp(8f))) {
                     Label("NEW BEST!", u.sp(34f), style.onAccent, FontWeight.Black)
@@ -214,15 +222,39 @@ fun CompleteCard(
             } else {
                 Label("Best ${best?.let { seconds(it) } ?: "—"}", u.sp(38f), style.onPanelSoft, FontWeight.SemiBold)
             }
-            if (last) {
-                Spacer(Modifier.height(u.dp(24f)))
-                Label(finale, u.sp(40f), style.onPanel, FontWeight.Bold)
+            if (goal.isNotEmpty()) {
+                Spacer(Modifier.height(u.dp(14f)))
+                Label(goal, u.sp(34f), style.onPanelSoft, FontWeight.SemiBold)
             }
-            Spacer(Modifier.height(u.dp(44f)))
+            if (note.isNotEmpty()) {
+                Spacer(Modifier.height(u.dp(22f)))
+                Label(note, u.sp(40f), style.onPanel, FontWeight.ExtraBold)
+            }
+            Spacer(Modifier.height(u.dp(40f)))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u.dp(28f))) {
-                IconChip(Glyph.RESTART, u.dp(140f), style, onClick = onRetry)
-                if (last) PillButton("LEVELS", u, style, width = 460f, height = 140f, onClick = onLevels)
-                else PillButton("NEXT", u, style, width = 460f, height = 140f, onClick = onNext)
+                IconChip(Glyph.RESTART, u.dp(140f), style, background = style.onPanelSoft.copy(alpha = 0.18f), tint = style.onPanel, onClick = onRetry)
+                PillButton(nextLabel, u, style, width = 460f, height = 140f, onClick = onNext)
+            }
+        }
+    }
+}
+
+/** Three stars, [count] of them lit. With [animate] the lit ones pop in one after another. */
+@Composable
+fun StarRow(count: Int, u: Units, size: Float, on: Color, off: Color, animate: Boolean = false) {
+    Row(horizontalArrangement = Arrangement.spacedBy(u.dp(size * 0.08f)), verticalAlignment = Alignment.Bottom) {
+        for (i in 0 until 3) {
+            val lit = i < count
+            val scale = remember { Animatable(if (animate && lit) 0f else 1f) }
+            if (animate && lit) LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(250L + 220L * i)
+                scale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+            }
+            // The middle star stands a little taller, like a podium.
+            val s = if (i == 1) size * 1.15f else size
+            Box(Modifier.size(u.dp(s))) {
+                Canvas(Modifier.fillMaxSize()) { drawGlyph(Glyph.STAR, off) }
+                if (lit) Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = scale.value; scaleY = scale.value }) { drawGlyph(Glyph.STAR, on) }
             }
         }
     }
@@ -298,12 +330,13 @@ fun LevelGrid(
     style: AppStyle,
     names: List<String>,
     progress: Progress,
+    targets: List<Targets>,
     current: Int,
     onPick: (Int) -> Unit,
     onClose: () -> Unit,
 ) {
     progress.version.intValue
-    val solved = names.indices.count { progress.best(it) != null }
+    val starsWon = names.indices.sumOf { targets[it].stars(progress.best(it)) }
     Box(Modifier.fillMaxSize()) {
         style.backdrop()
         Box(Modifier.fillMaxSize().background(style.scrim.copy(alpha = 0.35f)))
@@ -315,7 +348,10 @@ fun LevelGrid(
                 IconChip(Glyph.CLOSE, u.dp(120f), style, onClick = onClose)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Label("LEVELS", u.sp(60f), style.ink, FontWeight.Black)
-                    Label("$solved of ${names.size} solved", u.sp(32f), style.inkSoft, FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Canvas(Modifier.size(u.dp(40f))) { drawGlyph(Glyph.STAR, style.star) }
+                        Label(" $starsWon of ${names.size * 3}", u.sp(34f), style.inkSoft, FontWeight.Bold)
+                    }
                 }
                 Spacer(Modifier.width(u.dp(120f)))
             }
@@ -326,7 +362,7 @@ fun LevelGrid(
             ) {
                 for (row in names.indices.chunked(4)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(u.dp(26f))) {
-                        for (i in row) LevelTile(u, style, i, names[i], progress, i == current, onPick)
+                        for (i in row) LevelTile(u, style, i, names[i], progress, targets[i], i == current, onPick)
                     }
                 }
                 Spacer(Modifier.height(u.dp(40f)))
@@ -336,7 +372,7 @@ fun LevelGrid(
 }
 
 @Composable
-private fun LevelTile(u: Units, style: AppStyle, i: Int, name: String, progress: Progress, here: Boolean, onPick: (Int) -> Unit) {
+private fun LevelTile(u: Units, style: AppStyle, i: Int, name: String, progress: Progress, targets: Targets, here: Boolean, onPick: (Int) -> Unit) {
     val open = progress.isOpen(i)
     val best = progress.best(i)
     Column(
@@ -349,17 +385,11 @@ private fun LevelTile(u: Units, style: AppStyle, i: Int, name: String, progress:
         verticalArrangement = Arrangement.Center,
     ) {
         if (open) {
-            Label("${i + 1}", u.sp(76f), if (best != null) style.accent else style.onPanel, FontWeight.Black)
+            Label("${i + 1}", u.sp(70f), if (best != null) style.accent else style.onPanel, FontWeight.Black)
             Label(name, u.sp(22f), style.onPanelSoft, FontWeight.SemiBold)
             Spacer(Modifier.height(u.dp(6f)))
-            if (best != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(u.dp(34f))) { drawGlyph(Glyph.CHECK, style.accent) }
-                    Label(seconds(best), u.sp(24f), style.onPanelSoft, FontWeight.Bold)
-                }
-            } else {
-                Spacer(Modifier.height(u.dp(34f)))
-            }
+            StarRow(targets.stars(best), u, 40f, style.star, style.onPanelSoft.copy(alpha = 0.22f))
+            Label(best?.let { seconds(it) } ?: " ", u.sp(22f), style.onPanelSoft, FontWeight.Bold)
         } else {
             Label("${i + 1}", u.sp(56f), style.onPanelSoft.copy(alpha = 0.5f), FontWeight.Black)
             Canvas(Modifier.size(u.dp(70f))) { drawGlyph(Glyph.LOCK, style.onPanelSoft.copy(alpha = 0.6f)) }
@@ -416,9 +446,19 @@ fun HowTo(u: Units, style: AppStyle, pages: List<HowToPage>, page: Int, onNext: 
 
 // ── Title screen ─────────────────────────────────────────────────────────────
 
+/** What the title screen shows about the daily puzzle and the collection. */
+class TitleExtras(
+    val stars: Int,
+    val dailyNumber: Int,
+    val dailyDone: Boolean,
+    val streak: Int,
+    val collectionNew: Boolean,
+)
+
 /**
  * The first screen: the toy's name, a living picture of it, PLAY (or CONTINUE on the
- * level you were on), the level list, how to play, and sound and vibration switches.
+ * level you were on), then the level list, the daily puzzle and the collection; how to
+ * play, the star count, and sound and vibration switches along the top.
  */
 @Composable
 fun TitleScreen(
@@ -428,10 +468,13 @@ fun TitleScreen(
     tagline: String,
     hero: @Composable (Modifier) -> Unit,
     continueCaption: String,
+    extras: TitleExtras,
     soundOn: Boolean,
     vibrationOn: Boolean,
     onPlay: () -> Unit,
     onLevels: () -> Unit,
+    onDaily: () -> Unit,
+    onCollection: () -> Unit,
     onHelp: () -> Unit,
     onSound: () -> Unit,
     onVibration: () -> Unit,
@@ -444,11 +487,13 @@ fun TitleScreen(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = u.dp(36f), vertical = u.dp(12f))) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = u.dp(36f), vertical = u.dp(12f)), verticalAlignment = Alignment.CenterVertically) {
                 IconChip(if (soundOn) Glyph.SOUND_ON else Glyph.SOUND_OFF, u.dp(120f), style, onClick = onSound)
                 Spacer(Modifier.width(u.dp(20f)))
                 IconChip(if (vibrationOn) Glyph.VIBRATE_ON else Glyph.VIBRATE_OFF, u.dp(120f), style, onClick = onVibration)
                 Spacer(Modifier.weight(1f))
+                StarCount(extras.stars, u, style)
+                Spacer(Modifier.width(u.dp(20f)))
                 IconChip(Glyph.HELP, u.dp(120f), style, onClick = onHelp)
             }
             Spacer(Modifier.weight(0.3f))
@@ -461,12 +506,74 @@ fun TitleScreen(
                 Label(tagline, u.sp(40f), style.inkSoft, FontWeight.SemiBold)
             }
             Spacer(Modifier.weight(0.25f))
-            hero(Modifier.size(u.dp(720f)))
+            hero(Modifier.size(u.dp(640f)))
             Spacer(Modifier.weight(0.35f))
             PillButton(if (continueCaption.isEmpty()) "PLAY" else "CONTINUE", u, style, height = 170f, caption = continueCaption, onClick = onPlay)
             Spacer(Modifier.height(u.dp(30f)))
-            PillButton("LEVELS", u, style, primary = false, height = 130f, onClick = onLevels)
-            Spacer(Modifier.height(u.dp(70f)))
+            Row(horizontalArrangement = Arrangement.spacedBy(u.dp(20f))) {
+                MenuTile(u, style, Glyph.LEVELS, "LEVELS", "", badge = false, onClick = onLevels)
+                MenuTile(
+                    u, style, Glyph.CALENDAR, "DAILY",
+                    caption = if (extras.dailyDone) "done ✓" else "#${extras.dailyNumber}",
+                    badge = !extras.dailyDone, streak = extras.streak, onClick = onDaily,
+                )
+                MenuTile(u, style, Glyph.GIFT, "COLLECT", "", badge = extras.collectionNew, onClick = onCollection)
+            }
+            Spacer(Modifier.height(u.dp(60f)))
         }
     }
 }
+
+/** A star and a number, in a chip: the stars earned so far. */
+@Composable
+fun StarCount(stars: Int, u: Units, style: AppStyle) {
+    Row(
+        Modifier.height(u.dp(100f)).background(style.chip, RoundedCornerShape(u.dp(50f))).padding(horizontal = u.dp(26f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(u.dp(56f))) { drawGlyph(Glyph.STAR, style.star) }
+        Spacer(Modifier.width(u.dp(8f)))
+        Label("$stars", u.sp(44f), style.onChip, FontWeight.Black)
+    }
+}
+
+/** A square button with an icon and a word; a dot when something's waiting, and the streak. */
+@Composable
+private fun MenuTile(
+    u: Units,
+    style: AppStyle,
+    glyph: Glyph,
+    label: String,
+    caption: String,
+    badge: Boolean,
+    streak: Int = 0,
+    onClick: () -> Unit,
+) {
+    Box {
+        Column(
+            Modifier.size(u.dp(220f), u.dp(200f)).pressable(onClick = onClick)
+                .background(Color(0x33000000), RoundedCornerShape(u.dp(48f)))
+                .padding(bottom = u.dp(8f))
+                .background(style.chip, RoundedCornerShape(u.dp(48f))),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Canvas(Modifier.size(u.dp(80f))) { drawGlyph(glyph, style.onChip) }
+            Label(label, u.sp(32f), style.onChip, FontWeight.Black)
+            if (caption.isNotEmpty()) Label(caption, u.sp(24f), style.onChip.copy(alpha = 0.7f), FontWeight.Bold)
+        }
+        if (streak > 0) {
+            Row(
+                Modifier.align(Alignment.TopStart).padding(u.dp(10f)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Canvas(Modifier.size(u.dp(40f))) { drawGlyph(Glyph.FLAME, STREAK) }
+                Label("$streak", u.sp(28f), STREAK, FontWeight.Black)
+            }
+        }
+        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(u.dp(14f)).size(u.dp(30f)).background(style.accent, CircleShape))
+    }
+}
+
+/** Flame orange: the streak. */
+val STREAK = Color(0xFFFF7A2F)

@@ -1,6 +1,9 @@
 package com.akshayashokcode.pockettoys.platform
 
+import platform.Foundation.NSTimeZone
 import platform.Foundation.NSUserDefaults
+import platform.Foundation.localTimeZone
+import platform.Foundation.secondsFromGMT
 
 class DefaultsStore : KeyValueStore {
     private val defaults = NSUserDefaults.standardUserDefaults
@@ -17,4 +20,5 @@ fun iosServices() = PlatformServices(
     audio = IosAudioOut(),
     haptics = IosHaptics(),
     store = DefaultsStore(),
+    utcOffsetSeconds = { NSTimeZone.localTimeZone.secondsFromGMT.toInt() },
 )

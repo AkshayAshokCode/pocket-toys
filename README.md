@@ -208,7 +208,43 @@ A single-game app runs through `ui/GameShell.kt`:
    and again from the help button. The seen flag is the store key `seen.<prefix>howto`.
 3. **Game**: a play bar at the top (home, level number and name, restart, levels), the
    timer, and a dot per ball or ring done.
-4. **Level complete**: a card with confetti, the time, a NEW BEST badge, retry and NEXT.
+4. **Level complete**: a card with confetti, stars, the time, a NEW BEST badge, what earns
+   the next star, anything just unlocked, retry and NEXT.
+
+### Stars, daily puzzle, collection
+
+These keep players coming back. The logic is plain Kotlin in `core` (`Stars.kt`, `Daily.kt`,
+`Unlocks.kt`); the screens are in `ui/Meta.kt`.
+
+- **Stars.** Every level has time targets (`Targets`): solving it earns 1 star, finishing
+  within the two-star time earns 2, and within the three-star time earns 3. The two-star
+  time is twice the three-star one. The targets are first guesses worked out from what's on
+  the level: `BallTargets.of` and `RingTargets.of`. Tune them once there are real play
+  times. While playing, a badge shows the stars still in reach and the time to beat.
+- **Daily puzzle.** Each day brings a new board (`DailyBoards`) or tank (`DailyTanks`),
+  built from the day number, so everyone gets the same one. The day turns at the player's
+  local midnight; #1 was 21 December 2026.
+  - The daily screen shows the streak, the last seven days, today's stars, and how long
+    until the next puzzle.
+  - Missing one day doesn't break a streak, once a week. Daily stars add to the total.
+- **Collection.** Total stars unlock looks:
+  - **Ball Puzzle:** ball finishes (brass, copper, gold and more) and frame colours.
+  - **Ring Toss:** ring sets and toy colours.
+
+  The game reads the choice when it starts. The COLLECT tile shows a dot when something new
+  has opened.
+
+The store keys sit under each game's prefix (`ball.`, `rings.`):
+
+| Keys | Holds |
+|------|-------|
+| `daily.best.<day>`, `daily.stars.<day>` | Each daily's best time and stars |
+| `daily.streak`, `daily.last`, `daily.grace`, `daily.bestStreak` | The streak |
+| `daily.stars` | All stars from dailies |
+| `skin.<set>` | The item chosen from each set |
+| `skin.seenStars` | The star total at the last visit to the collection |
+
+For testing, `--ei dayShift N` (Android) pretends it is N days later.
 
 System back steps back one screen at a time; on the title screen it closes the app.
 Each game's look lives in one file: `BallPuzzleLook.kt` (a toy on a wooden desk) and

@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import com.akshayashokcode.pockettoys.Unlock
+import com.akshayashokcode.pockettoys.UnlockSet
 import com.akshayashokcode.pockettoys.ui.AppStyle
 import com.akshayashokcode.pockettoys.ui.HowToPage
 import kotlin.math.PI
@@ -106,7 +108,10 @@ private fun DrawScope.ring(c: Offset, r: Float, color: Color, tilt: Float = 0f) 
  * The toy itself, small: orange case, water window, a peg, rings drifting in the water
  * at heights [rings] (0 bottom .. 1 top), and two red buttons; [press] lights one.
  */
-private fun DrawScope.toy(rings: FloatArray, ringX: FloatArray, press: Int = -1, pegs: FloatArray = floatArrayOf(0.5f), stack: Int = 0) {
+private fun DrawScope.toy(
+    rings: FloatArray, ringX: FloatArray, press: Int = -1, pegs: FloatArray = floatArrayOf(0.5f), stack: Int = 0,
+    light: Color = CASE_LIGHT, dark: Color = CASE_DARK, palette: List<Color> = RING_COLORS,
+) {
     val w = size.width
     val h = size.height
     val cw = w * 0.72f
@@ -114,7 +119,7 @@ private fun DrawScope.toy(rings: FloatArray, ringX: FloatArray, press: Int = -1,
     val left = (w - cw) / 2f
     val top = (h - ch) / 2f
     drawRoundRect(Color(0x33000000), Offset(left + w * 0.015f, top + h * 0.02f), Size(cw, ch), CornerRadius(cw * 0.14f))
-    drawRoundRect(Brush.verticalGradient(listOf(CASE_LIGHT, CASE_DARK), top, top + ch), Offset(left, top), Size(cw, ch), CornerRadius(cw * 0.14f))
+    drawRoundRect(Brush.verticalGradient(listOf(light, dark), top, top + ch), Offset(left, top), Size(cw, ch), CornerRadius(cw * 0.14f))
     val wx = left + cw * 0.09f
     val wy = top + cw * 0.09f
     val ww = cw * 0.82f
@@ -126,11 +131,11 @@ private fun DrawScope.toy(rings: FloatArray, ringX: FloatArray, press: Int = -1,
     for (p in pegs) {
         val px = wx + ww * p
         drawLine(PEG, Offset(px, floor), Offset(px, wy + wh * 0.45f), ww * 0.025f, StrokeCap.Round)
-        for (k in 0 until stack) ring(Offset(px, floor - ww * 0.03f - k * ww * 0.045f), ww * 0.09f, RING_COLORS[k % RING_COLORS.size])
+        for (k in 0 until stack) ring(Offset(px, floor - ww * 0.03f - k * ww * 0.045f), ww * 0.09f, palette[k % palette.size])
     }
     for (i in rings.indices) {
         val y = floor - ww * 0.04f - rings[i] * (wh * 0.82f)
-        ring(Offset(wx + ww * ringX[i], y), ww * 0.09f, RING_COLORS[i % RING_COLORS.size], tilt = sin(rings[i] * 9f + i) * 12f)
+        ring(Offset(wx + ww * ringX[i], y), ww * 0.09f, palette[i % palette.size], tilt = sin(rings[i] * 9f + i) * 12f)
     }
     val by = top + ch * 0.86f
     for (side in 0..1) {
@@ -193,3 +198,59 @@ val RingTossHowTo = listOf(
         }
     },
 )
+
+// ── Collection ───────────────────────────────────────────────────────────────
+
+/** Ring sets: five colours each, told apart easily, since some tanks sort by colour. */
+val RingSets = UnlockSet(
+    "rings", "Ring set",
+    listOf(Unlock("Classic", 0), Unlock("Pastel", 6), Unlock("Neon", 15), Unlock("Jewel", 28), Unlock("Sunset", 45)),
+)
+private val RING_PALETTES = listOf(
+    RING_COLORS,
+    listOf(Color(0xFFFF8FA3), Color(0xFFFFE08A), Color(0xFF8EE3B8), Color(0xFF8FB8FF), Color(0xFFCDB2FF)),
+    listOf(Color(0xFFFF2E63), Color(0xFFFFE600), Color(0xFF00F5A0), Color(0xFF00C2FF), Color(0xFFC04CFF)),
+    listOf(Color(0xFFC2185B), Color(0xFFF9A825), Color(0xFF00897B), Color(0xFF1E4FD8), Color(0xFF6A1B9A)),
+    listOf(Color(0xFFE63946), Color(0xFFFFA94D), Color(0xFFFFE066), Color(0xFFF06595), Color(0xFF7048E8)),
+)
+
+/** The toy's plastic case. */
+val ShellColours = UnlockSet(
+    "shell", "Toy colour",
+    listOf(Unlock("Sunny", 0), Unlock("Ocean", 4), Unlock("Bubblegum", 12), Unlock("Lime", 22), Unlock("Grape", 35), Unlock("Silver", 55)),
+)
+private val SHELLS = listOf(
+    CASE_LIGHT to CASE_DARK,
+    Color(0xFF6CC3F2) to Color(0xFF2F86C9),
+    Color(0xFFFFA3CB) to Color(0xFFE0619C),
+    Color(0xFFA6DC5A) to Color(0xFF5FA62A),
+    Color(0xFFB792F2) to Color(0xFF7C55C9),
+    Color(0xFFE3E7EC) to Color(0xFF9AA3AE),
+)
+
+val RingTossUnlocks = listOf(RingSets, ShellColours)
+
+/** The tank in the player's chosen rings and case. */
+fun ringTossSkin(rings: Int, shell: Int): TankSkin {
+    val (light, dark) = SHELLS[shell.coerceIn(SHELLS.indices)]
+    return TankSkin(RING_PALETTES[rings.coerceIn(RING_PALETTES.indices)], light, dark)
+}
+
+/** One item of the collection, for its tile. */
+@Composable
+fun RingTossUnlockPreview(set: UnlockSet, index: Int, modifier: Modifier) {
+    Canvas(modifier) {
+        if (set.key == RingSets.key) {
+            val pal = RING_PALETTES[index]
+            val s = size.minDimension
+            for (k in 0 until 5) {
+                val a = (-PI / 2 + k * 2 * PI / 5).toFloat()
+                val c = Offset(size.width / 2f + kotlin.math.cos(a) * s * 0.27f, size.height / 2f + sin(a) * s * 0.27f)
+                ring(c, s * 0.15f, pal[k], tilt = k * 20f - 40f)
+            }
+        } else {
+            val (light, dark) = SHELLS[index]
+            toy(floatArrayOf(0.7f, 0.35f), floatArrayOf(0.3f, 0.7f), light = light, dark = dark)
+        }
+    }
+}

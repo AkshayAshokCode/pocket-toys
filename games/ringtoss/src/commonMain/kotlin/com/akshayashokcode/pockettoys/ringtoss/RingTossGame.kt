@@ -28,6 +28,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import com.akshayashokcode.pockettoys.BackHandlers
+import com.akshayashokcode.pockettoys.Collection
+import com.akshayashokcode.pockettoys.DailyRecord
+import com.akshayashokcode.pockettoys.Days
+import com.akshayashokcode.pockettoys.totalStars
+import com.akshayashokcode.pockettoys.ui.Session
+import com.akshayashokcode.pockettoys.ui.TargetBadge
+import com.akshayashokcode.pockettoys.ui.goalText
+import com.akshayashokcode.pockettoys.engine.ringtoss.DailyTanks
+import com.akshayashokcode.pockettoys.engine.ringtoss.RingTargets
 import com.akshayashokcode.pockettoys.Progress
 import com.akshayashokcode.pockettoys.TuningStore
 import com.akshayashokcode.pockettoys.Units
@@ -53,6 +62,8 @@ private class RingHud : RingEvents {
     val tenths = mutableIntStateOf(0)
     val solvedSeconds = mutableFloatStateOf(-1f)
     val newBest = mutableStateOf(false)
+    /** Names of what the last solve unlocked, if anything. */
+    val unlocked = mutableStateOf("")
     val levelIndex = mutableIntStateOf(0)
     val pickerOpen = mutableStateOf(false)
     var onSolved: (Float) -> Boolean = { false }
@@ -106,28 +117,49 @@ fun RingTossGame(
     style: AppStyle = RingTossStyle,
     /** Back to the title screen or the game menu; null hides the home button. */
     onExit: (() -> Unit)? = null,
+    /** The level list, or one day's daily puzzle. */
+    session: Session = Session(-1),
 ) {
-    val tuning = remember { Tuning().also { TuningStore.load(services.store, it) } }
+    val store = services.store
+    val prefix = "rings."
+    val daily = session.isDaily
+    val levels = RingLevels.ALL
+    // A daily is a one-tank list of its own; its record is kept apart from the levels'.
+    val playLevels = remember { if (daily) listOf(DailyTanks.level(session.dailyDay)) else levels }
+    val targets = remember { playLevels.map { RingTargets.of(it) } }
+    val levelTargets = remember { levels.map { RingTargets.of(it) } }
+    val record = remember { if (daily) DailyRecord(store, prefix, session.dailyDay) else null }
+    val collection = remember { Collection(store, prefix, RingTossUnlocks, services.unlockAll) }
+    val tuning = remember { Tuning().also { TuningStore.load(store, it) } }
     val feedback = remember { RingFeedback(tuning, mixer, services.haptics) }
-    val progress = remember { Progress(services.store, RingLevels.ALL.size, services.unlockAll, prefix = "rings.") }
+    val progress = remember { Progress(store, levels.size, services.unlockAll, prefix = prefix) }
+    fun starsNow() = totalStars(progress, levelTargets, DailyRecord.totalStars(store, prefix))
     val hud = remember {
         RingHud().also { h ->
-            h.levelIndex.intValue = services.startLevel.takeIf { it in 0 until RingLevels.ALL.size } ?: progress.current
-            h.onSolved = { s -> progress.solved(h.levelIndex.intValue, s) }
+            h.levelIndex.intValue = if (daily) 0 else services.startLevel.takeIf { it in levels.indices } ?: progress.current
+            h.onSolved = { s ->
+                val before = starsNow()
+                val best = record?.record(s, targets[0].stars(s)) ?: progress.solved(h.levelIndex.intValue, s)
+                h.unlocked.value = collection.openedBetween(before, starsNow()).joinToString(", ") { it.name }
+                best
+            }
         }
     }
-    val tank = remember { RingTank(BothRingEvents(hud, feedback), level = RingLevels.ALL[hud.levelIndex.intValue]) }
+    val tank = remember { RingTank(BothRingEvents(hud, feedback), level = playLevels[hud.levelIndex.intValue]) }
     val bubbles = remember { Bubbles() }
-    val renderer = remember { TankRenderer() }
+    val renderer = remember {
+        val stars = starsNow()
+        TankRenderer(ringTossSkin(collection.selected(RingSets, stars), collection.selected(ShellColours, stars)))
+    }
     val loop = remember { RingLoop(tank, bubbles, services, feedback, hud) }
 
     fun play(index: Int) {
         hud.solvedSeconds.floatValue = -1f
         hud.pickerOpen.value = false
         hud.levelIndex.intValue = index
-        progress.current = index
+        if (!daily) progress.current = index
         bubbles.clear()
-        if (tank.level === RingLevels.ALL[index]) tank.restart() else tank.load(RingLevels.ALL[index])
+        if (tank.level === playLevels[index]) tank.restart() else tank.load(playLevels[index])
     }
 
     DisposableEffect(Unit) {
@@ -197,11 +229,12 @@ fun RingTossGame(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val index = hud.levelIndex.intValue
-            val lv = RingLevels.ALL[index]
+            val lv = playLevels[index]
             PlayBar(
                 u, style, index + 1, lv.name, onExit,
                 onRestart = { play(hud.levelIndex.intValue) },
-                onLevels = { hud.pickerOpen.value = true },
+                onLevels = if (daily) null else ({ hud.pickerOpen.value = true }),
+                caption = if (daily) "DAILY #${Days.number(session.dailyDay)}" else "LEVEL ${index + 1}",
             )
             val tenths = hud.tenths.intValue
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -209,6 +242,8 @@ fun RingTossGame(
                 Label(" s", u.sp(40f), style.inkSoft, FontWeight.Bold)
                 Spacer(Modifier.width(u.dp(36f)))
                 Pips(hud.scored.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
+                Spacer(Modifier.width(u.dp(36f)))
+                TargetBadge(targets[index], tenths / 10f, u, style)
             }
             val hint = lv.hint.ifEmpty { if (lv.sorts) "each ring on its own colour" else "" }
             if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
@@ -218,16 +253,35 @@ fun RingTossGame(
         if (solved >= 0f && !hud.pickerOpen.value) {
             val index = hud.levelIndex.intValue
             progress.version.intValue
+            val t = targets[index]
+            val best = if (record != null) record.best(record.today) else progress.best(index)
+            val last = !daily && index == playLevels.lastIndex
+            val unlocked = hud.unlocked.value
             CompleteCard(
-                u, style, "ALL RINGS ON!", solved, progress.best(index), hud.newBest.value,
-                last = index == RingLevels.ALL.lastIndex,
-                finale = "You've cleared every tank!",
-                onRetry = { play(index) }, onNext = { play(index + 1) }, onLevels = { hud.pickerOpen.value = true },
+                u, style, if (daily) "DAILY DONE!" else "ALL RINGS ON!", solved, best, hud.newBest.value,
+                stars = t.stars(solved),
+                goal = goalText(t, best),
+                note = when {
+                    unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
+                    record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"
+                    last -> "You've cleared every tank!"
+                    else -> ""
+                },
+                nextLabel = if (daily) "DONE" else if (last) "LEVELS" else "NEXT",
+                big = last || unlocked.isNotEmpty(),
+                onRetry = { play(index) },
+                onNext = {
+                    when {
+                        daily -> onExit?.invoke() ?: play(0)
+                        last -> hud.pickerOpen.value = true
+                        else -> play(index + 1)
+                    }
+                },
             )
         }
 
         if (hud.pickerOpen.value) {
-            LevelGrid(u, style, RingLevels.ALL.map { it.name }, progress, hud.levelIndex.intValue, onPick = ::play) {
+            LevelGrid(u, style, levels.map { it.name }, progress, levelTargets, hud.levelIndex.intValue, onPick = ::play) {
                 hud.pickerOpen.value = false
             }
         }

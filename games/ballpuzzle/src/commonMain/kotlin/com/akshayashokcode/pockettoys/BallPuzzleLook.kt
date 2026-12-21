@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.akshayashokcode.pockettoys.board.BoardTheme
 import com.akshayashokcode.pockettoys.ui.AppStyle
+import com.akshayashokcode.pockettoys.Unlock
+import com.akshayashokcode.pockettoys.UnlockSet
 import com.akshayashokcode.pockettoys.ui.HowToPage
 import kotlin.math.PI
 import kotlin.math.cos
@@ -255,3 +257,62 @@ val BallPuzzleHowTo = listOf(
         }
     },
 )
+
+// ── Collection ───────────────────────────────────────────────────────────────
+
+/** Ball finishes: a tint over the steel. */
+val BallFinishes = UnlockSet(
+    "balls", "Ball finish",
+    listOf(Unlock("Steel", 0), Unlock("Brass", 8), Unlock("Copper", 18), Unlock("Gold", 30), Unlock("Black Chrome", 45), Unlock("Rose Gold", 65)),
+)
+private val FINISH_TINTS = listOf(
+    Color.White, Color(0xFFEBCB7A), Color(0xFFE59C6E), Color(0xFFFFD84A), Color(0xFF7C838F), Color(0xFFF5B8AA),
+)
+
+/** The plastic case around the board. */
+val FrameColours = UnlockSet(
+    "frame", "Frame colour",
+    listOf(Unlock("Cherry", 0), Unlock("Ocean", 5), Unlock("Mint", 14), Unlock("Grape", 24), Unlock("Midnight", 38), Unlock("Sunshine", 55)),
+)
+private val FRAME_COLOURS = listOf(
+    TOY_RED, Color(0xFF2F6FD0), Color(0xFF2FA37A), Color(0xFF7D4FC4), Color(0xFF2A2F3A), Color(0xFFF0B429),
+)
+
+val BallPuzzleUnlocks = listOf(BallFinishes, FrameColours)
+
+/** The board in the player's chosen ball finish and frame colour. */
+fun ballPuzzleBoard(finish: Int, frame: Int): BoardTheme =
+    BallPuzzleBoard.copy(ballTint = FINISH_TINTS[finish.coerceIn(FINISH_TINTS.indices)], frame = FRAME_COLOURS[frame.coerceIn(FRAME_COLOURS.indices)])
+
+private fun Color.times(t: Color) = Color(red * t.red, green * t.green, blue * t.blue, alpha)
+
+/** A steel ball with a window highlight, tinted. */
+private fun DrawScope.tintedBall(c: Offset, r: Float, tint: Color) {
+    drawCircle(Color(0x44000000), r, c + Offset(r * 0.2f, r * 0.35f))
+    drawCircle(
+        Brush.radialGradient(listOf(Color.White.times(tint), Color(0xFFB9BEC4).times(tint), Color(0xFF5A6068).times(tint)), c - Offset(r * 0.35f, r * 0.4f), r * 1.5f),
+        r, c,
+    )
+    drawCircle(Color.White.copy(alpha = 0.9f), r * 0.22f, c - Offset(r * 0.35f, r * 0.38f))
+}
+
+/** One item of the collection, for its tile. */
+@Composable
+fun BallPuzzleUnlockPreview(set: UnlockSet, index: Int, modifier: Modifier) {
+    Canvas(modifier) {
+        val s = size.minDimension
+        val c = Offset(size.width / 2f, size.height / 2f)
+        if (set.key == BallFinishes.key) {
+            tintedBall(c, s * 0.36f, FINISH_TINTS[index])
+        } else {
+            val frame = FRAME_COLOURS[index]
+            val o = Offset(c.x - s * 0.44f, c.y - s * 0.44f)
+            drawRoundRect(Color(0x55000000), o + Offset(s * 0.02f, s * 0.04f), Size(s * 0.88f, s * 0.88f), CornerRadius(s * 0.12f))
+            drawRoundRect(frame, o, Size(s * 0.88f, s * 0.88f), CornerRadius(s * 0.12f))
+            drawRoundRect(CARD, o + Offset(s * 0.1f, s * 0.1f), Size(s * 0.68f, s * 0.68f), CornerRadius(s * 0.04f))
+            dimple(Offset(c.x, c.y - s * 0.13f), s * 0.07f)
+            dimple(Offset(c.x - s * 0.15f, c.y + s * 0.14f), s * 0.07f)
+            tintedBall(Offset(c.x + s * 0.16f, c.y + s * 0.12f), s * 0.06f, Color.White)
+        }
+    }
+}

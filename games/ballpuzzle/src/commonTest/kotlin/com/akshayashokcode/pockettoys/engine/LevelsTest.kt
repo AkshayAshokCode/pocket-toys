@@ -5,6 +5,7 @@ import com.akshayashokcode.pockettoys.engine.DexterityBoard.Companion.LIP
 import com.akshayashokcode.pockettoys.engine.DexterityBoard.Companion.SIZE
 import com.akshayashokcode.pockettoys.engine.DexterityBoard.Companion.STEP
 import com.akshayashokcode.pockettoys.engine.DexterityBoard.Companion.TRAP_RADIUS
+import com.akshayashokcode.pockettoys.Days
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -90,10 +91,13 @@ class LevelsTest {
         assertTrue(Levels.ALL.count { it.posts.isNotEmpty() || it.traps.isNotEmpty() } >= 3, "obstacle levels")
     }
 
+    /** A season of daily boards, checked like the hand-made levels. */
+    private val dailies = (Days.FIRST until Days.FIRST + 120).map { DailyBoards.level(it) }
+
     @Test
     fun everyDimpleIsReachableFromEveryStart() {
-        for (level in Levels.ALL + HoleMazes.ALL) {
-            for (seed in 1..(if (level.starts == null) 20 else 1)) {
+        for (level in Levels.ALL + HoleMazes.ALL + dailies) {
+            for (seed in 1..(if (level.starts != null) 1 else if (level in dailies) 4 else 20)) {
                 val s = starts(level, seed)
                 for (bi in 0 until level.ballCount) {
                     val reach = Reach(level)
@@ -108,12 +112,12 @@ class LevelsTest {
 
     @Test
     fun dimplesAndStartsStandClearOfObstacles() {
-        for (level in Levels.ALL + HoleMazes.ALL) {
+        for (level in Levels.ALL + HoleMazes.ALL + dailies) {
             val b = board(level)
             for (h in level.holes) {
                 assertTrue(b.isClearOfObstacles(h.x, h.y), "${level.name}: dimple (${h.x}, ${h.y}) too close to an obstacle")
             }
-            for (seed in 1..20) {
+            for (seed in 1..(if (level in dailies) 4 else 20)) {
                 val bb = board(level, seed)
                 for (ball in bb.balls) {
                     assertTrue(Reach(level).isFree(ball.x, ball.y), "${level.name}: ball starts in an obstacle (seed $seed)")
@@ -128,6 +132,25 @@ class LevelsTest {
                 if (level.starts != null) break
             }
         }
+    }
+
+    @Test
+    fun dailyBoardsAreTheSameForEveryoneAndVary() {
+        val a = DailyBoards.level(Days.FIRST + 3)
+        val b = DailyBoards.level(Days.FIRST + 3)
+        assertEquals(a.name, b.name)
+        assertEquals(a.holes.map { it.x to it.y }, b.holes.map { it.x to it.y })
+        assertTrue(dailies.map { it.name }.toSet().size >= 5, "a mix of kinds")
+        assertTrue(dailies.all { it.holes.isNotEmpty() })
+        assertTrue(dailies.count { it.guide != null } in 30..50, "every third day a maze")
+    }
+
+    @Test
+    fun starTargetsRiseWithTheLevels() {
+        val all = BallPuzzleLevels.ALL.map { BallTargets.of(it) }
+        for (t in all) assertTrue(t.three >= 3f && t.two > t.three)
+        assertTrue(all.last().three > all.first().three)
+        for ((l, t) in BallPuzzleLevels.ALL.zip(all)) println("TARGET ${l.name}: ${t.three} / ${t.two}")
     }
 
     @Test

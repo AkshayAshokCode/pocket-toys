@@ -75,11 +75,14 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
     private val shadowFilter = ColorFilter.tint(Color.Black, BlendMode.SrcIn)
     private val glareFilter = ColorFilter.tint(theme.glareTint, BlendMode.SrcIn)
     private val ballFilter: ColorFilter? =
-        if (theme.ballTint == Color.White) null else ColorFilter.lighting(theme.ballTint, Color.Black)
+        if (theme.ballTint == Color.White) null else ColorFilter.lighting(theme.ballTint, tintLift(theme.ballTint))
     private val sunkBallFilter = ColorFilter.lighting(
         Color(theme.ballTint.red * 0.88f, theme.ballTint.green * 0.88f, theme.ballTint.blue * 0.88f), Color.Black,
     )
     private val pipColor = theme.hole.copy(alpha = 0.45f)
+
+    /** Lifts a tinted ball's shadow side a little, so gold reads as gold rather than olive. */
+    private fun tintLift(t: Color) = Color(t.red * 0.2f, t.green * 0.2f, t.blue * 0.2f)
     private val glareEdge = Stroke(width = GLARE_EDGE)
 
     /** Where the room light's reflections sit; slides against the tilt, as if the light stayed put. */

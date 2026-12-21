@@ -28,6 +28,8 @@ class AppStyle(
     val confetti: List<Color> = listOf(
         Color(0xFFE84A5F), Color(0xFFFFC93C), Color(0xFF4CC38A), Color(0xFF3D7BFD), Color(0xFFA66CFF), Color(0xFFFF8A3D),
     ),
+    /** Stars: gold, unless a game wants its own. */
+    val star: Color = Color(0xFFFFB627),
     /** Fills the screen behind everything: the toy's surroundings. */
     val backdrop: @Composable () -> Unit,
 )

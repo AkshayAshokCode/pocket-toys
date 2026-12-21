@@ -61,6 +61,10 @@ class PlatformServices(
     val unlockAll: Boolean = false,
     /** Debug: start on this level index instead of the last one played. */
     val startLevel: Int = -1,
+    /** The local time zone's offset from UTC now, in seconds: when the daily puzzle changes. */
+    val utcOffsetSeconds: () -> Int = { 0 },
+    /** Debug: pretend it's this many days later, to test daily puzzles and streaks. */
+    val dayShift: Int = 0,
 ) {
     private var running = false
 

@@ -16,7 +16,8 @@ import com.akshayashokcode.pockettoys.platform.androidServices
  * content, e.g. `class MainActivity : GameActivity({ services, _ -> RingTossApp(services) })`.
  *
  * Debug launch extras: `--ez unlockAll true` opens every level, `--ei level 7` starts on
- * level 8, `--ez touchTilt true` tilts by dragging, `--ez logTilt true` logs the sensors.
+ * level 8, `--ez touchTilt true` tilts by dragging, `--ez logTilt true` logs the sensors,
+ * `--ei dayShift 1` pretends it is tomorrow (daily puzzle and streak testing).
  * The content gets the extras too, for its own switches.
  */
 open class GameActivity(
@@ -36,6 +37,7 @@ open class GameActivity(
             logTilt = x?.getBoolean("logTilt", false) ?: false,
             unlockAll = x?.getBoolean("unlockAll", false) ?: false,
             startLevel = x?.getInt("level", -1) ?: -1,
+            dayShift = x?.getInt("dayShift", 0) ?: 0,
         )
         setContent { content(services, x) }
         // Back goes to the game first (close the level list, leave a game for the menu);
