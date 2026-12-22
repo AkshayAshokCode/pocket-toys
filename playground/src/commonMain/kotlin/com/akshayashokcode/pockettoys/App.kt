@@ -33,6 +33,7 @@ import com.akshayashokcode.pockettoys.board.BoardTheme
 import com.akshayashokcode.pockettoys.board.RenderLayers
 import com.akshayashokcode.pockettoys.platform.PlatformServices
 import com.akshayashokcode.pockettoys.pour.PourGame
+import com.akshayashokcode.pockettoys.pour.SortGame
 import com.akshayashokcode.pockettoys.ringtoss.RingTossGame
 import kotlin.math.min
 
@@ -41,6 +42,7 @@ enum class Game(val title: String, val blurb: String) {
     BALL_PUZZLE("Ball Puzzle", "Tilt the balls into the dimples, past the holes"),
     RING_TOSS("Ring Toss", "Pump the water jets, tilt to land the rings"),
     POUR("Pour", "Prototype: tip the jug, fill the glass to the line"),
+    SORT("Pour & Sort", "Prototype: pour colours apart, one per tube"),
 }
 
 /**
@@ -66,6 +68,7 @@ fun App(
         )
         Game.RING_TOSS -> RingTossGame(services, mixer, back, onExit = exit)
         Game.POUR -> PourGame(services, mixer, back, onExit = exit)
+        Game.SORT -> SortGame(services, mixer, back, onExit = exit)
     }
 }
 

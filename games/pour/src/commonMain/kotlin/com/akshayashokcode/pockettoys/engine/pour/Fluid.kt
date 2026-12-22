@@ -45,6 +45,8 @@ class Fluid(
 
     /** Particles that left the play area since [clear]. */
     var lost = 0; private set
+    /** The same, per [kind]. */
+    val lostOfKind = IntArray(MAX_KINDS)
 
     // Walls: ax, ay, bx, by, half-thickness, packed.
     private var walls = FloatArray(0)
@@ -62,20 +64,47 @@ class Fluid(
     fun clear() {
         count = 0
         lost = 0
+        lostOfKind.fill(0)
     }
 
-    fun add(x0: Float, y0: Float) {
+    /** Adds a drop of liquid [kind] (its colour) at rest. */
+    fun add(x0: Float, y0: Float, kind: Int = 0) {
         if (count == capacity) return
         x[count] = x0; y[count] = y0
         vx[count] = 0f; vy[count] = 0f
+        this.kind[count] = kind
+        solo[count] = -1
         count++
     }
+
+    /** Which liquid each drop is. Different kinds don't pull on each other, so they don't mix. */
+    val kind = IntArray(capacity)
 
     /** Replaces the walls: [segments] holds ax, ay, bx, by, halfThickness per wall. */
     fun setWalls(segments: FloatArray) {
         walls = segments.copyOf()
         wallCount = segments.size / 5
     }
+
+    /**
+     * Uses the first [n] walls of [segments] directly, without copying: for walls that
+     * move every frame. The caller keeps the array and may rewrite it between steps.
+     */
+    fun useWalls(segments: FloatArray, n: Int, groups: IntArray? = null) {
+        walls = segments
+        wallCount = n
+        wallGroups = groups
+    }
+
+    // Which container each wall belongs to, when walls come in groups.
+    private var wallGroups: IntArray? = null
+
+    /**
+     * Per drop: -1 to meet every wall, or a group to meet only that group's walls. A drop
+     * inside a container only touches that container, so a glass carried in front of
+     * another passes it by instead of scooping its liquid.
+     */
+    val solo = IntArray(capacity) { -1 }
 
     /**
      * Advances [dt] seconds under gravity ([gx], [gy] in units/s²), in substeps of at
@@ -176,6 +205,9 @@ class Fluid(
                             // Water doesn't feel water through a wall: without this, liquid
                             // inside a jug held drops on its outside, stuck to the wall.
                             if (nearWall[i] && crossesWall(x[i], y[i], x[j], y[j])) continue
+                            // Liquid in two different containers never meets, even where a
+                            // carried glass passes in front of another.
+                            if (solo[i] >= 0 && solo[j] >= 0 && solo[i] != solo[j]) continue
                             neighbours[base + nc++] = j
                         }
                     }
@@ -235,7 +267,9 @@ class Fluid(
                 val q = 1f - r / h
                 if (q <= 0f) continue
                 // Pressure of the pair: the mean of both ends keeps it symmetric.
-                val p = max((rho[i] + rho[j]) * 0.5f - restDensity, -cohesion * restDensity)
+                var p = max((rho[i] + rho[j]) * 0.5f - restDensity, -cohesion * restDensity)
+                // Unlike liquids push but never pull: they keep apart like oil and water.
+                if (kind[i] != kind[j] && p < 0f) p = 0f
                 val pn = (rhoNear[i] + rhoNear[j]) * 0.5f
                 val d = (k * p * q + kn * pn * q * q) * 0.5f / r
                 val ox = dx * d
@@ -256,9 +290,11 @@ class Fluid(
             val len2 = ex * ex + ey * ey
             val minX = min(ax, bx) - reach; val maxX = max(ax, bx) + reach
             val minY = min(ay, by) - reach; val maxY = max(ay, by) + reach
+            val group = wallGroups?.get(w) ?: -1
             for (i in 0 until count) {
                 val qx = x[i]; val qy = y[i]
                 if (qx < minX || qx > maxX || qy < minY || qy > maxY) continue
+                if (solo[i] >= 0 && group >= 0 && solo[i] != group) continue
                 val t = if (len2 > 0f) (((qx - ax) * ex + (qy - ay) * ey) / len2).coerceIn(0f, 1f) else 0f
                 val cx = ax + ex * t; val cy = ay + ey * t
                 val dx = qx - cx; val dy = qy - cy
@@ -302,9 +338,12 @@ class Fluid(
         var i = 0
         while (i < count) {
             if (x[i] < MIN_X + 1f || x[i] > MAX_X - 1f || y[i] > MAX_Y - 1f || y[i] < MIN_Y + 1f) {
+                lostOfKind[kind[i]]++
                 val last = --count
                 x[i] = x[last]; y[i] = y[last]
                 vx[i] = vx[last]; vy[i] = vy[last]
+                kind[i] = kind[last]
+                solo[i] = solo[last]
                 px[i] = px[last]; py[i] = py[last]
                 lost++
             } else i++
@@ -318,6 +357,7 @@ class Fluid(
         const val MAX_SUBSTEPS = 24
         const val MAX_SPEED = 3500f
         const val MAX_NEIGHBOURS = 64
+        const val MAX_KINDS = 8
 
         // Play area: anything leaving it is spilled.
         const val MIN_X = -150f
