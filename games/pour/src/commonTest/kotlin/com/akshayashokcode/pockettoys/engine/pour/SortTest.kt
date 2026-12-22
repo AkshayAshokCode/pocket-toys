@@ -132,9 +132,73 @@ class SortTest {
         t.pour(1, 2, 0, n)       // red off 1 into 2
         t.pour(0, 1, 1, 2 * n)   // both blues off 0 onto 1's blue
         t.pour(0, 2, 0, n)       // last red into 2
-        t.wait(2f)
+        t.wait(1f)
+        assertTrue(!t.solved, "solved before any lid went on")
+        for (i in t.tubes.indices) if (t.readyToCap(i)) t.tap(i)
+        t.wait(1f)
         println("SORT solved=${t.solved} pours=${t.pours} spilled=${t.spilled} stars=${t.stars()}")
         assertTrue(t.solved, "not sorted")
         assertTrue(t.stars() >= 2, "spilled ${t.spilled}")
+        assertEquals(0, t.pops)
+    }
+
+    private fun SortTable.tap(i: Int) {
+        press(tubes[i].x, tubes[i].y + 200f)
+        frame()
+        release()
+        frame()
+    }
+
+    @Test
+    fun aLidOnlyFitsASortedTube() {
+        val t = SortTable(SortLevel("t", "", listOf(listOf(0, 0, 0), listOf(1, 2), emptyList()), colours = 3))
+        t.wait(1f)
+        t.tap(1) // mixed
+        assertTrue(!t.capped[1], "a mixed tube took a lid")
+        t.tap(2) // empty
+        assertTrue(!t.capped[2], "an empty tube took a lid")
+        assertEquals(2, t.pops)
+        t.tap(0) // all red
+        assertTrue(t.capped[0], "a sorted tube did not take its lid")
+        assertEquals(1, t.caps)
+        assertEquals(Hold.NONE, t.hold, "a tap picked the tube up")
+        // A capped tube stays on the shelf.
+        t.press(t.tubes[0].x, t.tubes[0].y + 200f); t.drag(t.tubes[2].homeX); t.wait(0.5f); t.release()
+        assertEquals(Hold.NONE, t.hold, "a capped tube was picked up")
+    }
+
+    @Test
+    fun aDragOrHoldStillPicksATubeUp() {
+        val t = SortTable(SortLevels.FIRST)
+        t.wait(0.5f)
+        t.press(t.tubes[0].x, t.tubes[0].y + 200f)
+        t.drag(t.tubes[0].x + 60f)
+        assertEquals(Hold.CARRY, t.hold)
+        t.release(); t.wait(1.5f)
+        t.press(t.tubes[1].x, t.tubes[1].y + 200f)
+        t.wait(0.4f)
+        assertEquals(Hold.CARRY, t.hold, "a long press did not pick it up")
+        assertEquals(0, t.pops + t.caps)
+    }
+
+    @Test
+    fun aCappedTubeDoesNotSpill() {
+        // A red tube and a blue one; cap one, then tip the phone right over.
+        val lv = SortLevel("t", "", listOf(listOf(0, 0, 0), listOf(1, 1, 1)), colours = 2)
+        val t = SortTable(lv)
+        t.wait(1f)
+        t.tap(0)
+        assertTrue(t.capped[0])
+        t.wait(0.3f)
+        val before = t.count(0, 0)
+        val open = t.count(1, 1)
+        for (i in 0 until 60) { phi = -100f * i / 60f; t.frame() }
+        t.wait(2f)
+        for (i in 0 until 60) { phi = -100f + 100f * i / 60f; t.frame() }
+        phi = 0f
+        t.wait(1.5f)
+        println("SORT lid: capped ${t.count(0, 0)}/$before, open ${t.count(1, 1)}/$open")
+        assertTrue(t.count(0, 0) >= before - 2, "the capped tube lost ${before - t.count(0, 0)}")
+        assertTrue(t.count(1, 1) < open - 20, "the open tube did not spill: the test tips too little")
     }
 }

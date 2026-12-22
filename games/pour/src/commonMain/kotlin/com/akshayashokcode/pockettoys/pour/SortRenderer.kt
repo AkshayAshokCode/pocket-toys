@@ -17,7 +17,12 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.akshayashokcode.pockettoys.engine.pour.Hold
@@ -78,9 +83,11 @@ class SortRenderer {
                 val t = table.tubes[i]
                 outline(t)
                 drawPath(path, glass.copy(alpha = 0.08f))
-                // A soft glow under a sorted tube.
-                if (table.isDone(i) && table.hold == Hold.NONE) {
-                    drawCircle(Color(0x553CC27A), t.width * 0.9f * scale, Offset(t.x * scale, (t.y + t.height) * scale))
+                // A soft glow under a capped tube.
+                if (table.capped[i]) {
+                    val gw = t.width * 1.5f * scale
+                    val gh = 46f * scale
+                    drawOval(Color(0x663CC27A), Offset(t.x * scale - gw / 2f, (t.y + t.height + 4f) * scale - gh / 2f), Size(gw, gh))
                 }
             }
             liquid(table)
@@ -90,6 +97,63 @@ class SortRenderer {
                 drawPath(path, glass.copy(alpha = 0.8f), style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawPath(path, Color.White.copy(alpha = 0.85f), style = Stroke(w * 0.3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
+            for (i in table.tubes.indices) lid(table, i)
+        }
+    }
+
+    /**
+     * Tube [i]'s lid: dropping on and settling with a squash, or a ghost bobbing above a
+     * sorted tube to say "cap me", or a grey lid bouncing off an unsorted one.
+     */
+    private fun DrawScope.lid(table: SortTable, i: Int) {
+        val t = table.tubes[i]
+        val time = table.lidTime[i]
+        if (table.capped[i]) {
+            val colour = SORT_COLOURS.getOrElse(table.colourOf(i)) { Color.Gray }
+            val drop = (time / LID_DROP).coerceIn(0f, 1f)
+            val fall = 1f - drop * drop // accelerating down
+            // A squash as it lands, springing back.
+            val after = ((time - LID_DROP) / 0.25f).coerceIn(0f, 1f)
+            val squash = if (time < LID_DROP) 0f else sin(after * PI.toFloat()) * (1f - after) * 0.25f
+            lidShape(t.x, t.y - fall * 160f, 0f, colour, 1f, squash)
+        } else if (table.popTime[i] < POP_TIME) {
+            val p = table.popTime[i] / POP_TIME
+            // Knocks on the rim, then springs up and off to the side, spinning and fading.
+            val up = 4f * p * (1f - p)
+            val y = t.y - 40f - up * 260f + p * p * 120f
+            val x = t.x + p * 160f
+            lidShape(x, y, p * 70f, Color(0xFF9AA6B2), 1f - p * p, 0f)
+        } else if (table.readyToCap(i)) {
+            val colour = SORT_COLOURS.getOrElse(table.colourOf(i)) { Color.Gray }
+            val clock = table.elapsed + i * 0.4f
+            val bob = sin(clock * 5f) * 8f
+            val a = 0.35f + 0.25f * (0.5f + 0.5f * sin(clock * 5f))
+            lidShape(t.x, t.y - 70f + bob, 0f, colour, a, 0f)
+        }
+    }
+
+    /** A lid whose bottom edge is centred on ([x], [y]) in design units, turned [deg]. */
+    private fun DrawScope.lidShape(x: Float, y: Float, deg: Float, colour: Color, alpha: Float, squash: Float) {
+        val s = scale
+        val w = (170f + 2 * 9f + 16f) * (1f + squash)
+        val h = LID_HEIGHT * (1f - squash)
+        val cx = x * s
+        val by = (y + 9f) * s // overlaps the rim
+        rotate(deg, Offset(cx, by - h * s / 2f)) {
+            val left = cx - w * s / 2f
+            val top = by - h * s
+            val dark = lerp(colour, Color.Black, 0.25f)
+            drawRoundRect(dark.copy(alpha = alpha), Offset(left, top + 4f * s), Size(w * s, h * s), CornerRadius(12f * s))
+            drawRoundRect(colour.copy(alpha = alpha), Offset(left, top), Size(w * s, h * s - 6f * s), CornerRadius(12f * s))
+            // Grip ridges and a shine.
+            for (k in 1..7) {
+                val rx = left + w * s * k / 8f
+                drawLine(dark.copy(alpha = alpha * 0.5f), Offset(rx, top + 10f * s), Offset(rx, top + h * s - 14f * s), 3f * s)
+            }
+            drawRoundRect(
+                Color.White.copy(alpha = alpha * 0.45f), Offset(left + 12f * s, top + 6f * s),
+                Size(w * s - 24f * s, 7f * s), CornerRadius(4f * s),
+            )
         }
     }
 
@@ -141,5 +205,9 @@ class SortRenderer {
         const val SCENE_TOP = 360f
         const val SCENE_BOTTOM = 1580f
         const val BLOB_RADIUS = 21f
+        const val LID_HEIGHT = 46f
+        /** Seconds for a lid to drop on, and for a rejected one to bounce away. */
+        const val LID_DROP = 0.16f
+        const val POP_TIME = 0.6f
     }
 }

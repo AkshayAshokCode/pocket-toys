@@ -47,6 +47,9 @@ private class SortHud {
     val spilled = mutableIntStateOf(0)
     val hold = mutableStateOf(Hold.NONE)
     val solved = mutableStateOf(false)
+    /** A sorted tube is waiting for its lid; a lid just popped off an unsorted one. */
+    val ready = mutableStateOf(false)
+    val popped = mutableStateOf(false)
     val runs = mutableIntStateOf(0)
 }
 
@@ -63,8 +66,16 @@ private class SortLoop(val table: SortTable, val services: PlatformServices, val
         var gy = 9.80665f
         if (source != null && source.read(sample)) { gx = sample.gx; gy = sample.gy }
         val was = table.solved
+        val caps = table.caps
+        val pops = table.pops
         table.update(dt, gx, gy)
         if (!was && table.solved) services.haptics?.pulse(HapticKind.WIN, 1f, 60)
+        if (table.caps > caps) services.haptics?.pulse(HapticKind.SEAT, 0.9f, 35)
+        if (table.pops > pops) services.haptics?.pulse(HapticKind.WARN, 0.6f, 50)
+        val ready = table.tubes.indices.any { table.readyToCap(it) }
+        if (ready != hud.ready.value) hud.ready.value = ready
+        val popped = table.tubes.indices.any { table.popTime[it] < 1.6f }
+        if (popped != hud.popped.value) hud.popped.value = popped
         val tenths = (table.elapsed * 10f).toInt()
         if (tenths != hud.tenths.intValue) hud.tenths.intValue = tenths
         if (table.pours != hud.pours.intValue) hud.pours.intValue = table.pours
@@ -155,6 +166,8 @@ fun SortGame(
                 SortStat("${hud.spilled.intValue}", "spilt", u, style)
             }
             val hint = when (hud.hold.value) {
+                Hold.NONE if hud.popped.value -> "a lid only fits a tube of one colour"
+                Hold.NONE if hud.ready.value -> "sorted! tap it to put the lid on"
                 Hold.NONE -> level.hint
                 Hold.CARRY -> "drop it on another tube"
                 Hold.POUR -> "tilt to pour. stop at the colour line. tap when done"
@@ -175,8 +188,8 @@ fun SortGame(
             CompleteCard(
                 u, style, "SORTED!", time, store?.getFloat(bestKey), newBest,
                 stars = table.stars(),
-                goal = "3 ★: ${table.par()} pours, almost nothing spilt",
-                note = "${table.pours} pours · spilt ${table.spilled}",
+                goal = "3 ★: ${table.par()} pours, almost nothing spilt, no lid popped",
+                note = "${table.pours} pours · spilt ${table.spilled} · ${table.pops} popped",
                 nextLabel = "AGAIN",
                 onRetry = ::restart,
                 onNext = ::restart,

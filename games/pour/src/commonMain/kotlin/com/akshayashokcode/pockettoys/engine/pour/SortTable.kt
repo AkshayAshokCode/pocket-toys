@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -47,8 +48,11 @@ class Tube(val width: Float = 170f, val height: Float = 420f, val half: Float = 
     fun worldX(i: Int) = x + local[2 * i] * cosA - local[2 * i + 1] * sinA
     fun worldY(i: Int) = y + local[2 * i] * sinA + local[2 * i + 1] * cosA
 
-    /** Writes the walls (ax, ay, bx, by, half) into [out] from [at]; returns how many. */
-    fun writeWalls(out: FloatArray, at: Int): Int {
+    /**
+     * Writes the walls (ax, ay, bx, by, half) into [out] from [at]; returns how many.
+     * With [lid], a last wall closes the mouth.
+     */
+    fun writeWalls(out: FloatArray, at: Int, lid: Boolean = false): Int {
         val c = cosA; val s = sinA
         for (i in 0 until points - 1) {
             val o = (at + i) * 5
@@ -58,7 +62,13 @@ class Tube(val width: Float = 170f, val height: Float = 420f, val half: Float = 
             out[o + 2] = x + bx * c - by * s; out[o + 3] = y + bx * s + by * c
             out[o + 4] = half
         }
-        return points - 1
+        if (!lid) return points - 1
+        val o = (at + points - 1) * 5
+        val w = width / 2f
+        out[o] = x + w * c; out[o + 1] = y + w * s
+        out[o + 2] = x - w * c; out[o + 3] = y - w * s
+        out[o + 4] = half
+        return points
     }
 
     /** Whether a world point is inside the tube (or just above its mouth). */
@@ -101,7 +111,9 @@ enum class Hold { NONE, CARRY, POUR, HOME }
 /**
  * Tubes of coloured liquids that don't mix. Drag a tube onto another to hold it over
  * it; tilt the phone to tip it (further than the phone, the way a hand tips a glass);
- * tap to put it back. Solved when each colour sits in a tube of its own.
+ * tap to put it back. Tap a tube that holds one colour to put its lid on: a lid only
+ * fits a sorted tube, and pops off anything else. Solved when every colour is capped
+ * in a tube of its own.
  */
 class SortTable(level: SortLevel) {
     var level = level; private set
@@ -115,13 +127,27 @@ class SortTable(level: SortLevel) {
     var target = -1; private set
     var side = 1; private set
 
+    /** Lids: whether each tube is capped; seconds since its lid went on, or last popped off. */
+    val capped = BooleanArray(MAX_TUBES)
+    val lidTime = FloatArray(MAX_TUBES) { 99f }
+    val popTime = FloatArray(MAX_TUBES) { 99f }
+    /** Lids put on, and lids that popped off an unsorted tube. */
+    var caps = 0; private set
+    var pops = 0; private set
+
     var solved = false; private set
     var elapsed = 0f; private set
     var pours = 0; private set
     val spilled get() = fluid.lost
 
-    private val walls = FloatArray(64 * 5)
-    private val wallGroups = IntArray(64)
+    private val walls = FloatArray(MAX_TUBES * 9 * 5)
+    private val wallGroups = IntArray(MAX_TUBES * 9)
+    /** The tube last poured into: its rim eases near misses in. */
+    private var catching = -1
+    /** A tube the finger is on that is not yet lifted: a tap, unless it drags or lingers. */
+    private var pending = -1
+    private var pendingX = 0f
+    private var pendingT = 0f
     private val carried = BooleanArray(1200)
     private var startX = 0f; private var startY = 0f; private var startA = 0f
     private var endX = 0f; private var endY = 0f; private var endA = 0f
@@ -148,6 +174,8 @@ class SortTable(level: SortLevel) {
         held = -1; hold = Hold.NONE; target = -1
         queue.clear()
         solved = false; elapsed = 0f; pours = 0; settled = 0f; started = false
+        capped.fill(false); lidTime.fill(99f); popTime.fill(99f)
+        caps = 0; pops = 0; pending = -1; catching = -1
         initial.fill(0)
         val n = lv.tubes.size
         for (i in 0 until n) {
@@ -186,7 +214,10 @@ class SortTable(level: SortLevel) {
 
     // ── Input, in design units ──────────────────────────────────────────────────
 
-    /** A finger comes down: pick up the tube under it, or put the held one back. */
+    /**
+     * A finger comes down: on a tube, it is a tap (lid) unless it drags or lingers (pick
+     * up); while holding a tube, it puts it back.
+     */
     fun press(px: Float, py: Float) {
         if (solved) return
         if (hold == Hold.POUR || hold == Hold.CARRY) { goHome(); return }
@@ -194,10 +225,9 @@ class SortTable(level: SortLevel) {
         for (i in tubes.indices) {
             val t = tubes[i]
             if (abs(px - t.x) < t.width / 2f + 20f && py > t.y - 80f && py < t.y + t.height + 30f) {
-                held = i
-                hold = Hold.CARRY
-                carryX = px
-                moveTo(t.x, CARRY_Y, 0f, 0.15f)
+                pending = i
+                pendingX = px
+                pendingT = 0f
                 return
             }
         }
@@ -205,22 +235,54 @@ class SortTable(level: SortLevel) {
 
     /** The finger moves: a carried tube follows it sideways. */
     fun drag(px: Float) {
+        if (pending >= 0 && abs(px - pendingX) > DRAG_START) pickUp(pending, px)
         if (hold == Hold.CARRY) carryX = px.coerceIn(120f, 960f)
     }
 
-    /** The finger lifts: over another tube, start pouring into it; anywhere else, put it back. */
+    private fun pickUp(i: Int, px: Float) {
+        pending = -1
+        // A capped tube is finished: it stays on the shelf.
+        if (capped[i]) return
+        val t = tubes[i]
+        held = i
+        hold = Hold.CARRY
+        carryX = px
+        moveTo(t.x, CARRY_Y, 0f, 0.15f)
+    }
+
+    /** Puts the lid on tube [i] if it holds one colour; otherwise the lid pops off. */
+    private fun tap(i: Int) {
+        if (capped[i]) return
+        if (isDone(i)) {
+            capped[i] = true
+            lidTime[i] = 0f
+            caps++
+        } else {
+            popTime[i] = 0f
+            pops++
+        }
+    }
+
+    /** The finger lifts: a tap caps; over another tube, start pouring into it; anywhere else, put it back. */
     fun release() {
+        if (pending >= 0) {
+            val i = pending
+            pending = -1
+            tap(i)
+            return
+        }
         if (hold != Hold.CARRY) return
         val t = tubes[held]
         var best = -1
         var bestD = Float.MAX_VALUE
         for (i in tubes.indices) {
-            if (i == held) continue
+            if (i == held || capped[i]) continue
             val d = abs(tubes[i].homeX - t.x)
             if (d < bestD) { bestD = d; best = i }
         }
         if (best >= 0 && bestD < TARGET_RANGE) {
             target = best
+            catching = best
             val tt = tubes[best]
             // Pour from whichever side the tube came from, but never off the screen.
             side = if (t.homeX < tt.homeX) 1 else -1
@@ -228,6 +290,7 @@ class SortTable(level: SortLevel) {
             if (tt.homeX > 780f) side = 1
             hold = Hold.POUR
             aim = 0f
+            landing = tt.homeX
             pours++
             started = true
             val (lx, ly, a) = pourPose(0f)
@@ -261,6 +324,9 @@ class SortTable(level: SortLevel) {
 
     /** How far the hand has shifted the lip to keep the stream landing in the target. */
     private var aim = 0f
+    private var landing = 0f
+    /** Whether the hand steers the stream (off only to calibrate it). */
+    var steering = true
 
     /**
      * Predicts where the drops in the air will cross the target's mouth and slides the
@@ -286,8 +352,11 @@ class SortTable(level: SortLevel) {
             n++
         }
         if (n < 3) return
-        val miss = sum / n - tt.homeX
-        aim = (aim - miss * AIM_GAIN * dt).coerceIn(-MAX_AIM, MAX_AIM)
+        // Average the predicted landing over a moment, and leave small misses alone.
+        landing += (sum / n - landing) * (1f - exp(-dt / LANDING_SMOOTH))
+        val miss = landing - tt.homeX
+        val beyond = if (miss > AIM_SLACK) miss - AIM_SLACK else if (miss < -AIM_SLACK) miss + AIM_SLACK else 0f
+        aim = (aim - beyond * AIM_GAIN * dt).coerceIn(-MAX_AIM, MAX_AIM)
     }
 
     /** Moves the held tube to a pose, taking the [carried] drops along rigidly. */
@@ -321,7 +390,9 @@ class SortTable(level: SortLevel) {
         val lipY = tt.homeY - LIFT
         val drift = LIFT * tan(phi.coerceIn(-0.7f, 0.7f)) * DRIFT_FOLLOW
         // The stream leaves just past the lip: aim it at the target's middle.
-        val lipX = tt.homeX - s * LIP_INSET - drift + aim
+        // Where the stream would land at this tilt (measured), moved back over the target.
+        val throwX = s * throwAt(abs(phi) * 180f / PI.toFloat())
+        val lipX = tt.homeX - s * LIP_INSET - drift - (if (steering) throwX else 0f) + aim
         // The lip is at (s·w/2, 0) in the tube's frame; put it at (lipX, lipY).
         val a = s * tip
         val lx = s * t.width / 2f
@@ -334,7 +405,14 @@ class SortTable(level: SortLevel) {
 
     /** One frame: [gx], [gy] is the phone's gravity in screen axes (m/s²). */
     fun update(dt: Float, gx: Float, gy: Float) {
-        tilt = atan2(gx, gy)
+        // A hand is steadier than the sensor: follow the tilt smoothly, not every tremor.
+        val raw = atan2(gx, gy)
+        tilt += (raw - tilt) * (1f - exp(-dt / TILT_SMOOTH))
+        for (i in tubes.indices) { lidTime[i] += dt; popTime[i] += dt }
+        if (pending >= 0) {
+            pendingT += dt
+            if (pendingT > HOLD_START) pickUp(pending, pendingX)
+        }
         if (held >= 0) {
             val t = tubes[held]
             if (moveT < 1f) {
@@ -359,20 +437,58 @@ class SortTable(level: SortLevel) {
                 // swept through it would fling it out); gravity then runs it to the mouth.
                 Hold.POUR -> {
                     val scaleG = PourTable.GRAVITY / 9.80665f
-                    steer(dt, gx * scaleG, gy * scaleG)
+                    if (steering) steer(dt, gx * scaleG, gy * scaleG)
                     val (x, y, a) = pourPose(tilt)
+                    // Glide toward that pose, the way a hand moves: no jumps, no jitter.
+                    val k = 1f - exp(-dt / POSE_SMOOTH)
                     val maxStep = MAX_TURN * dt
                     recarry(t)
-                    setPose(x, y, t.angle + (a - t.angle).coerceIn(-maxStep, maxStep), carry = true)
+                    setPose(
+                        t.x + (x - t.x) * k, t.y + (y - t.y) * k,
+                        t.angle + ((a - t.angle) * k).coerceIn(-maxStep, maxStep), carry = true,
+                    )
                 }
                 else -> {}
             }
         }
         writeWalls()
+        catchDrops(dt)
         val scale = PourTable.GRAVITY / 9.80665f
         fluid.step(dt, gx * scale, gy * scale)
         if (started && !solved) elapsed += dt
         checkSolved(dt)
+    }
+
+    /**
+     * A forgiving rim: drops falling just beside an open tube's mouth are eased in, so the
+     * tail of a stream and the last drips land where the pour was going. Spills come from
+     * tipping too far, not from a near miss. Only the tube last poured into catches:
+     * a stream crossing another tube on its way is left alone.
+     */
+    private fun catchDrops(dt: Float) {
+        val ti = catching
+        if (ti < 0 || ti == held || capped[ti]) return
+        val f = fluid
+        val k = min(1f, dt * CATCH_RATE)
+        run {
+            val t = tubes[ti]
+            val reach = t.width / 2f + CATCH
+            for (i in 0 until f.count) {
+                if (f.solo[i] >= 0 || f.vy[i] <= 0f) continue
+                val above = t.y - f.y[i]
+                if (above < 0f || above > CATCH_HEIGHT) continue
+                val dx = f.x[i] - t.x
+                if (abs(dx) > reach) continue
+                // Where it would cross the mouth; only a miss is nudged, to just inside.
+                val time = max(0.05f, above / f.vy[i])
+                val lands = dx + f.vx[i] * time
+                val inside = t.width / 2f - CATCH_INSET
+                if (abs(lands) <= inside || abs(lands) > reach + 40f) continue
+                val goal = lands.coerceIn(-inside, inside)
+                val want = (goal - dx) / time
+                f.vx[i] += (want - f.vx[i]) * k
+            }
+        }
     }
 
     /** Marks the drops inside [t] (not those already out of its mouth). */
@@ -391,7 +507,7 @@ class SortTable(level: SortLevel) {
     private fun writeWalls() {
         var n = 0
         for (k in tubes.indices) {
-            val m = tubes[k].writeWalls(walls, n)
+            val m = tubes[k].writeWalls(walls, n, lid = capped[k])
             for (w in n until n + m) wallGroups[w] = k
             n += m
         }
@@ -453,23 +569,46 @@ class SortTable(level: SortLevel) {
         countTubes()
         if (solved || hold != Hold.NONE) { settled = 0f; return }
         var done = 0
-        for (i in tubes.indices) if (isDone(i)) done++
-        settled = if (done >= level.colours && airborne <= 2) settled + dt else 0f
+        for (i in tubes.indices) if (capped[i]) done++
+        // Let the last lid land before calling it.
+        settled = if (done >= level.colours) settled + dt else 0f
         if (settled > SETTLE) solved = true
     }
 
-    /** 1 to 3 stars: fewer pours and less spilt is better. */
+    /** Whether tube [i] is sorted and waiting for its lid. */
+    fun readyToCap(i: Int) = !capped[i] && hold == Hold.NONE && isDone(i)
+
+    /** The colour tube [i] holds most of, or -1 if it is empty. */
+    fun colourOf(i: Int): Int {
+        val o = i * Fluid.MAX_KINDS
+        var best = 0
+        var c = -1
+        for (k in 0 until level.colours) if (counts[o + k] > best) { best = counts[o + k]; c = k }
+        return c
+    }
+
+    /** 1 to 3 stars: fewer pours, less spilt and no lid on an unsorted tube is better. */
     fun stars(): Int {
         val share = spilled.toFloat() / max(1, initial.sum())
         return when {
-            share <= 0.03f && pours <= par() -> 3
-            share <= 0.1f -> 2
+            share <= 0.03f && pours <= par() && pops == 0 -> 3
+            share <= 0.1f && pops <= 1 -> 2
             else -> 1
         }
     }
 
     /** The fewest pours a clean solve takes: a rough guide for now. */
     fun par() = level.tubes.sumOf { it.size } - level.colours + 1
+
+    /** How far right of the lip a full tube's stream lands at [deg] of tilt: measured. */
+    private fun throwAt(deg: Float): Float {
+        val d = THROW_DEG
+        if (deg <= d[0]) return THROW[0]
+        for (i in 1 until d.size) {
+            if (deg <= d[i]) return THROW[i - 1] + (THROW[i] - THROW[i - 1]) * (deg - d[i - 1]) / (d[i] - d[i - 1])
+        }
+        return THROW.last()
+    }
 
     private fun ease(t: Float) = t * t * (3f - 2f * t)
 
@@ -489,11 +628,27 @@ class SortTable(level: SortLevel) {
         /** How fast a hand turns a tube, radians per second. */
         const val MAX_TURN = 4f
         const val DRIFT_FOLLOW = 0.3f
-        const val AIM_GAIN = 10f
+        const val AIM_GAIN = 1.5f
+        const val AIM_SLACK = 25f
+        private val THROW_DEG = floatArrayOf(0f, 9f, 12f, 14f, 16f, 18f, 20f, 24f, 28f)
+        private val THROW = floatArrayOf(0f, 0f, 112f, 176f, 207f, 248f, 274f, 286f, 269f)
+        /** Smoothing time constants, seconds. */
+        const val TILT_SMOOTH = 0.12f
+        const val POSE_SMOOTH = 0.08f
+        const val LANDING_SMOOTH = 0.2f
         const val MAX_AIM = 320f
         const val PURE = 0.92f
         const val GATHERED = 0.85f
         const val KEPT = 0.6f
         const val SETTLE = 0.6f
+        const val MAX_TUBES = 16
+        /** The forgiving rim: how far beside the mouth and how high above it drops are eased in. */
+        const val CATCH = 55f
+        const val CATCH_HEIGHT = 160f
+        const val CATCH_INSET = 30f
+        const val CATCH_RATE = 12f
+        /** A press becomes a pick-up once it moves this far or lasts this long; else it is a tap. */
+        const val DRAG_START = 30f
+        const val HOLD_START = 0.25f
     }
 }

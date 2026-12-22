@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.akshayashokcode.pockettoys.engine.pour.SortLevel
 import com.akshayashokcode.pockettoys.engine.pour.SortLevels
 import com.akshayashokcode.pockettoys.engine.pour.SortTable
 import com.akshayashokcode.pockettoys.pour.SortRenderer
@@ -73,6 +74,23 @@ class SortRenderTest {
             if (k % 3 == 0) { frame(t, r, "q${k / 3}"); println("SORTR back$k phi=$phi tubeAngle=${t.tubes[0].angle * 57.3f} red=${red0()} spilled=${t.spilled}") }
         }
         t.run(0.3f); frame(t, r, "q9-after"); println("SORTR after red=${red0()} spilled=${t.spilled}")
+    }
+
+    @Test
+    fun lids() {
+        val t = SortTable(SortLevel("t", "", listOf(listOf(0, 0, 0), listOf(1, 1, 1), emptyList())))
+        val r = SortRenderer()
+        fun tap(i: Int) { t.press(t.tubes[i].x, t.tubes[i].y + 200f); t.run(1f / 60f); t.release() }
+        t.run(1f); frame(t, r, "lid-0-ready")
+        tap(0)
+        t.run(0.08f); frame(t, r, "lid-1-dropping")
+        t.run(0.12f); frame(t, r, "lid-2-landing")
+        tap(2)
+        t.run(0.15f); frame(t, r, "lid-3-pop")
+        t.run(0.5f); frame(t, r, "lid-4-capped")
+        tap(1)
+        t.run(1f); frame(t, r, "lid-5-done")
+        println("SORTR lids solved=${t.solved} caps=${t.caps} pops=${t.pops}")
     }
 
     @Test
