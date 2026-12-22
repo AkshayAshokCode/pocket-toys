@@ -38,6 +38,7 @@ include(":core")
 // One module per toy: its physics, rules and screen.
 include(":games:ballpuzzle")
 include(":games:ringtoss")
+include(":games:pour")
 
 // Every toy behind one menu, for trying them out.
 include(":playground")

@@ -1,0 +1,303 @@
+package com.akshayashokcode.pockettoys.engine.pour
+
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * A 2D particle liquid: double density relaxation (Clavet, Beaudoin and Poulin, 2005).
+ * Each particle pushes its neighbours apart when they crowd and pulls them in when
+ * they spread, which gives splashes, sloshing and a little surface tension.
+ *
+ * Units are the design canvas (1080 × 1920, y down) and seconds. Walls are capsules:
+ * thick line segments with round ends. Allocates nothing per step.
+ */
+class Fluid(
+    val capacity: Int,
+    /** Interaction radius: particles closer than this push or pull each other. */
+    val h: Float = 48f,
+) {
+    /** Particles keep this far from a wall's centre line, on top of the wall's own half-thickness. */
+    val radius = 7f
+
+    // Tuning, per substep at the reference substep length; see [step].
+    var stiffness = 0.007f
+    var nearStiffness = 0.021f
+    var restDensity = restDensityFor(SPACING, h)
+    /** Pulls neighbours' velocities together: thicker, calmer liquid. */
+    var viscosity = 0.004f
+    /** Share of sliding motion a wall takes off per substep: liquid clings a little. */
+    var wallFriction = 0.02f
+
+    var count = 0; private set
+    val x = FloatArray(capacity)
+    val y = FloatArray(capacity)
+    val vx = FloatArray(capacity)
+    val vy = FloatArray(capacity)
+    private val px = FloatArray(capacity)
+    private val py = FloatArray(capacity)
+
+    /** Particles that left the play area since [clear]. */
+    var lost = 0; private set
+
+    // Walls: ax, ay, bx, by, half-thickness, packed.
+    private var walls = FloatArray(0)
+    private var wallCount = 0
+
+    // Uniform grid over the play area, rebuilt every substep (counting sort).
+    private val cols = ((MAX_X - MIN_X) / h).toInt() + 1
+    private val rows = ((MAX_Y - MIN_Y) / h).toInt() + 1
+    private val cellStart = IntArray(cols * rows + 1)
+    private val cellOf = IntArray(capacity)
+    private val sorted = IntArray(capacity)
+    private val neighbours = IntArray(capacity * MAX_NEIGHBOURS)
+    private val neighbourCount = IntArray(capacity)
+
+    fun clear() {
+        count = 0
+        lost = 0
+    }
+
+    fun add(x0: Float, y0: Float) {
+        if (count == capacity) return
+        x[count] = x0; y[count] = y0
+        vx[count] = 0f; vy[count] = 0f
+        count++
+    }
+
+    /** Replaces the walls: [segments] holds ax, ay, bx, by, halfThickness per wall. */
+    fun setWalls(segments: FloatArray) {
+        walls = segments.copyOf()
+        wallCount = segments.size / 5
+    }
+
+    /**
+     * Advances [dt] seconds under gravity ([gx], [gy] in units/s²), in substeps of at
+     * most [SUBSTEP] so the liquid stays stable at any frame rate.
+     */
+    fun step(dt: Float, gx: Float, gy: Float) {
+        if (dt <= 0f) return
+        val n = min(MAX_SUBSTEPS, max(1, ceil(dt / SUBSTEP).toInt()))
+        val s = dt / n
+        repeat(n) { substep(s, gx, gy) }
+    }
+
+    private fun substep(dt: Float, gx: Float, gy: Float) {
+        // Relaxation constants were tuned at SUBSTEP; scale so shorter steps act the same.
+        val scale = (dt / SUBSTEP) * (dt / SUBSTEP)
+        val k = stiffness * scale * h
+        val kn = nearStiffness * scale * h
+
+        for (i in 0 until count) {
+            vx[i] += gx * dt
+            vy[i] += gy * dt
+            px[i] = x[i]; py[i] = y[i]
+            x[i] += vx[i] * dt
+            y[i] += vy[i] * dt
+        }
+
+        findNeighbours()
+        relax(k, kn)
+        collide()
+
+        val inv = 1f / dt
+        for (i in 0 until count) {
+            var ux = (x[i] - px[i]) * inv
+            var uy = (y[i] - py[i]) * inv
+            val sp2 = ux * ux + uy * uy
+            if (sp2 > MAX_SPEED * MAX_SPEED) {
+                val f = MAX_SPEED / sqrt(sp2)
+                ux *= f; uy *= f
+            }
+            vx[i] = ux; vy[i] = uy
+        }
+        if (viscosity > 0f) smoothVelocities()
+        removeLost()
+    }
+
+    private fun cellIndex(px: Float, py: Float): Int {
+        val c = ((px - MIN_X) / h).toInt().coerceIn(0, cols - 1)
+        val r = ((py - MIN_Y) / h).toInt().coerceIn(0, rows - 1)
+        return r * cols + c
+    }
+
+    private fun findNeighbours() {
+        cellStart.fill(0)
+        for (i in 0 until count) {
+            val c = cellIndex(x[i], y[i])
+            cellOf[i] = c
+            cellStart[c + 1]++
+        }
+        for (c in 0 until cols * rows) cellStart[c + 1] += cellStart[c]
+        // cellStart[c] is now the first slot of cell c; fill using a running cursor.
+        for (i in 0 until count) {
+            val c = cellOf[i]
+            sorted[cellStart[c]++] = i
+        }
+        // Undo the cursor walk: shift back by one cell.
+        for (c in cols * rows downTo 1) cellStart[c] = cellStart[c - 1]
+        cellStart[0] = 0
+
+        val h2 = h * h
+        for (i in 0 until count) {
+            var nc = 0
+            val base = i * MAX_NEIGHBOURS
+            val ci = cellOf[i]
+            val cc = ci % cols
+            val cr = ci / cols
+            for (r in max(0, cr - 1)..min(rows - 1, cr + 1)) {
+                for (c in max(0, cc - 1)..min(cols - 1, cc + 1)) {
+                    val cell = r * cols + c
+                    for (slot in cellStart[cell] until cellStart[cell + 1]) {
+                        val j = sorted[slot]
+                        if (j <= i) continue // each pair once
+                        val dx = x[j] - x[i]
+                        val dy = y[j] - y[i]
+                        if (dx * dx + dy * dy < h2 && nc < MAX_NEIGHBOURS) {
+                            neighbours[base + nc++] = j
+                        }
+                    }
+                }
+            }
+            neighbourCount[i] = nc
+        }
+    }
+
+    // Densities accumulate over both members of each pair, so they need their own pass.
+    private val rho = FloatArray(capacity)
+    private val rhoNear = FloatArray(capacity)
+
+    private fun relax(k: Float, kn: Float) {
+        rho.fill(0f, 0, count)
+        rhoNear.fill(0f, 0, count)
+        for (i in 0 until count) {
+            val base = i * MAX_NEIGHBOURS
+            for (t in 0 until neighbourCount[i]) {
+                val j = neighbours[base + t]
+                val dx = x[j] - x[i]
+                val dy = y[j] - y[i]
+                val q = 1f - sqrt(dx * dx + dy * dy) / h
+                if (q <= 0f) continue
+                val q2 = q * q
+                rho[i] += q2; rho[j] += q2
+                val q3 = q2 * q
+                rhoNear[i] += q3; rhoNear[j] += q3
+            }
+        }
+        for (i in 0 until count) {
+            val base = i * MAX_NEIGHBOURS
+            for (t in 0 until neighbourCount[i]) {
+                val j = neighbours[base + t]
+                val dx = x[j] - x[i]
+                val dy = y[j] - y[i]
+                val r = sqrt(dx * dx + dy * dy)
+                if (r < 1e-4f) continue
+                val q = 1f - r / h
+                if (q <= 0f) continue
+                // Pressure of the pair: the mean of both ends keeps it symmetric.
+                val p = (rho[i] + rho[j]) * 0.5f - restDensity
+                val pn = (rhoNear[i] + rhoNear[j]) * 0.5f
+                val d = (k * p * q + kn * pn * q * q) * 0.5f / r
+                val ox = dx * d
+                val oy = dy * d
+                x[i] -= ox; y[i] -= oy
+                x[j] += ox; y[j] += oy
+            }
+        }
+    }
+
+    private fun collide() {
+        for (w in 0 until wallCount) {
+            val o = w * 5
+            val ax = walls[o]; val ay = walls[o + 1]
+            val bx = walls[o + 2]; val by = walls[o + 3]
+            val reach = walls[o + 4] + radius
+            val ex = bx - ax; val ey = by - ay
+            val len2 = ex * ex + ey * ey
+            val minX = min(ax, bx) - reach; val maxX = max(ax, bx) + reach
+            val minY = min(ay, by) - reach; val maxY = max(ay, by) + reach
+            for (i in 0 until count) {
+                val qx = x[i]; val qy = y[i]
+                if (qx < minX || qx > maxX || qy < minY || qy > maxY) continue
+                val t = if (len2 > 0f) (((qx - ax) * ex + (qy - ay) * ey) / len2).coerceIn(0f, 1f) else 0f
+                val cx = ax + ex * t; val cy = ay + ey * t
+                val dx = qx - cx; val dy = qy - cy
+                val d2 = dx * dx + dy * dy
+                if (d2 >= reach * reach) continue
+                val d = sqrt(d2)
+                val nx: Float; val ny: Float
+                if (d > 1e-4f) { nx = dx / d; ny = dy / d } else { nx = -ey; ny = ex } // dead centre: any side
+                val push = reach - d
+                x[i] += nx * push
+                y[i] += ny * push
+                // Friction: take some of the sliding motion off, so liquid clings a little.
+                val mx = x[i] - px[i]; val my = y[i] - py[i]
+                val along = mx * -ny + my * nx
+                x[i] -= -ny * along * wallFriction
+                y[i] -= nx * along * wallFriction
+            }
+        }
+    }
+
+    private fun smoothVelocities() {
+        val c = viscosity
+        for (i in 0 until count) {
+            val base = i * MAX_NEIGHBOURS
+            for (t in 0 until neighbourCount[i]) {
+                val j = neighbours[base + t]
+                val dx = x[j] - x[i]
+                val dy = y[j] - y[i]
+                val q = 1f - sqrt(dx * dx + dy * dy) / h
+                if (q <= 0f) continue
+                val w = c * q
+                val ddx = (vx[j] - vx[i]) * w
+                val ddy = (vy[j] - vy[i]) * w
+                vx[i] += ddx; vy[i] += ddy
+                vx[j] -= ddx; vy[j] -= ddy
+            }
+        }
+    }
+
+    private fun removeLost() {
+        var i = 0
+        while (i < count) {
+            if (x[i] < MIN_X + 1f || x[i] > MAX_X - 1f || y[i] > MAX_Y - 1f || y[i] < MIN_Y + 1f) {
+                val last = --count
+                x[i] = x[last]; y[i] = y[last]
+                vx[i] = vx[last]; vy[i] = vy[last]
+                px[i] = px[last]; py[i] = py[last]
+                lost++
+            } else i++
+        }
+    }
+
+    companion object {
+        /** Rest spacing between particles, in canvas units. */
+        const val SPACING = 15f
+        const val SUBSTEP = 1f / 240f
+        const val MAX_SUBSTEPS = 8
+        const val MAX_SPEED = 3500f
+        const val MAX_NEIGHBOURS = 64
+
+        // Play area: anything leaving it is spilled.
+        const val MIN_X = -150f
+        const val MAX_X = 1230f
+        const val MIN_Y = -600f
+        const val MAX_Y = 2040f
+
+        /** The density a particle sees in a hexagonal packing at [spacing]. */
+        fun restDensityFor(spacing: Float, h: Float): Float {
+            var sum = 0f
+            val rowH = spacing * sqrt(3f) / 2f
+            for (r in -8..8) for (c in -8..8) {
+                if (r == 0 && c == 0) continue
+                val ox = c * spacing + if (r % 2 != 0) spacing / 2f else 0f
+                val oy = r * rowH
+                val q = 1f - sqrt(ox * ox + oy * oy) / h
+                if (q > 0f) sum += q * q
+            }
+            return sum
+        }
+    }
+}

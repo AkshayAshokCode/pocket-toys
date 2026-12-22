@@ -31,6 +31,7 @@ kotlin {
         commonMain.dependencies {
             api(projects.games.ballpuzzle)
             api(projects.games.ringtoss)
+            api(projects.games.pour)
         }
         jvmTest.dependencies {
             implementation(libs.kotlin.test)
