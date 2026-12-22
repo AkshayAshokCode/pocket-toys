@@ -47,6 +47,28 @@ class PourTest {
         assertEquals(0, t.inGlass)
     }
 
+    /** Water poured down the outside of the jug runs off; it doesn't stay stuck to the wall. */
+    @Test
+    fun waterDoesNotClingToTheOutside() {
+        val lv = PourLevels.FIRST
+        val t = PourTable(lv)
+        t.tilt(0f, 1f)
+        for (i in 1..45) t.tilt(-45f * i / 45f)
+        var worst = 0
+        repeat(70) {
+            t.tilt(-45f)
+            // Drops outside the jug, hugging its left wall, barely moving.
+            val f = t.fluid
+            var stuck = 0
+            for (k in 0 until f.count) {
+                val v2 = f.vx[k] * f.vx[k] + f.vy[k] * f.vy[k]
+                if (!lv.jug.contains(f.x[k], f.y[k]) && f.x[k] < 50f && f.y[k] > 520f && v2 < 200f * 200f) stuck++
+            }
+            worst = max(worst, stuck)
+        }
+        assertTrue(worst <= 3, "$worst drops stuck to the jug's outside")
+    }
+
     /**
      * A steady hand: tip to a comfortable angle and hold it; tip a little further when the
      * flow dries up; tip back as the glass nears the line.

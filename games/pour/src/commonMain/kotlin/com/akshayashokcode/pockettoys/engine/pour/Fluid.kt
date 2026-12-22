@@ -27,6 +27,11 @@ class Fluid(
     var restDensity = restDensityFor(SPACING, h)
     /** Pulls neighbours' velocities together: thicker, calmer liquid. */
     var viscosity = 0.004f
+    /**
+     * How strongly drops pull each other together when spread out, as a share of the
+     * rest density: surface tension. Too much and water hangs off walls in blobs.
+     */
+    var cohesion = 1f
     /** Share of sliding motion a wall takes off per substep: liquid clings a little. */
     var wallFriction = 0.02f
 
@@ -139,6 +144,19 @@ class Fluid(
         for (c in cols * rows downTo 1) cellStart[c] = cellStart[c - 1]
         cellStart[0] = 0
 
+        // Which particles are close enough to a wall that a pair of theirs might cross it.
+        for (i in 0 until count) {
+            var near = false
+            for (w in 0 until wallCount) {
+                val o = w * 5
+                val reach = h + walls[o + 4]
+                if (x[i] >= min(walls[o], walls[o + 2]) - reach && x[i] <= max(walls[o], walls[o + 2]) + reach &&
+                    y[i] >= min(walls[o + 1], walls[o + 3]) - reach && y[i] <= max(walls[o + 1], walls[o + 3]) + reach
+                ) { near = true; break }
+            }
+            nearWall[i] = near
+        }
+
         val h2 = h * h
         for (i in 0 until count) {
             var nc = 0
@@ -155,6 +173,9 @@ class Fluid(
                         val dx = x[j] - x[i]
                         val dy = y[j] - y[i]
                         if (dx * dx + dy * dy < h2 && nc < MAX_NEIGHBOURS) {
+                            // Water doesn't feel water through a wall: without this, liquid
+                            // inside a jug held drops on its outside, stuck to the wall.
+                            if (nearWall[i] && crossesWall(x[i], y[i], x[j], y[j])) continue
                             neighbours[base + nc++] = j
                         }
                     }
@@ -162,6 +183,24 @@ class Fluid(
             }
             neighbourCount[i] = nc
         }
+    }
+
+    private val nearWall = BooleanArray(capacity)
+
+    /** Whether the line from ([ax], [ay]) to ([bx], [by]) crosses any wall's centre line. */
+    private fun crossesWall(ax: Float, ay: Float, bx: Float, by: Float): Boolean {
+        for (w in 0 until wallCount) {
+            val o = w * 5
+            val cx = walls[o]; val cy = walls[o + 1]
+            val dx = walls[o + 2]; val dy = walls[o + 3]
+            val d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx)
+            val d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
+            if ((d1 > 0f) == (d2 > 0f)) continue // both ends on one side of the wall's line
+            val d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+            val d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
+            if ((d3 > 0f) != (d4 > 0f)) return true
+        }
+        return false
     }
 
     // Densities accumulate over both members of each pair, so they need their own pass.
@@ -196,7 +235,7 @@ class Fluid(
                 val q = 1f - r / h
                 if (q <= 0f) continue
                 // Pressure of the pair: the mean of both ends keeps it symmetric.
-                val p = (rho[i] + rho[j]) * 0.5f - restDensity
+                val p = max((rho[i] + rho[j]) * 0.5f - restDensity, -cohesion * restDensity)
                 val pn = (rhoNear[i] + rhoNear[j]) * 0.5f
                 val d = (k * p * q + kn * pn * q * q) * 0.5f / r
                 val ox = dx * d

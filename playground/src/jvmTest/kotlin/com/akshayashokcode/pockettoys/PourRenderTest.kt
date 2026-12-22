@@ -62,4 +62,22 @@ class PourRenderTest {
             ImageIO.write(scene.render(t).toComposeImageBitmap().toAwtImage(), "png", File(outDir, "pour-app.png"))
         }
     }
+
+    @Test
+    fun clingFrames() {
+        val renderer = PourRenderer()
+        for ((name, deg) in listOf("steep" to 40f, "back" to -45f)) {
+            val table = PourTable(PourLevels.FIRST)
+            fun run(seconds: Float, d: Float) {
+                val a = d * PI.toFloat() / 180f
+                repeat((seconds * 60).toInt()) { table.update(1f / 60f, sin(a) * 9.80665f, cos(a) * 9.80665f) }
+            }
+            run(1f, 0f)
+            for (i in 1..45) run(1f / 60f, i * deg / 45f)
+            run(0.6f, deg); frame(table, renderer, "cling-$name-a")
+            run(0.6f, deg); frame(table, renderer, "cling-$name-b")
+            for (i in 44 downTo 0) run(1f / 60f, i * deg / 45f)
+            run(0.3f, 0f); frame(table, renderer, "cling-$name-c")
+        }
+    }
 }

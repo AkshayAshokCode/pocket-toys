@@ -257,7 +257,7 @@ class PourTable(level: PourLevel, h: Float = 48f) {
          * faster than that. Speeding the whole simulation up keeps it just as stable (every
          * step is the same) while it falls and sloshes like water. Same as gravity × 6.25.
          */
-        const val TIME_SCALE = 2.5f
+        const val TIME_SCALE = 1.7f
         /** How much canvas area one settled particle fills; measured by FluidTest. */
         var AREA_PER_DROP = 241f
         const val SETTLE_SECONDS = 0.8f
