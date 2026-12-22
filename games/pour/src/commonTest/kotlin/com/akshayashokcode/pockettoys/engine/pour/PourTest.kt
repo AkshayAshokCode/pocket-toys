@@ -47,28 +47,56 @@ class PourTest {
         assertEquals(0, t.inGlass)
     }
 
-    /** A steady hand: tip until it pours, ease back as the glass nears the line. */
+    /**
+     * A steady hand: tip to a comfortable angle and hold it; tip a little further when the
+     * flow dries up; tip back as the glass nears the line.
+     */
     @Test
     fun aCarefulPourFillsToTheLine() {
         val lv = PourLevels.FIRST
         val t = PourTable(lv)
         t.tilt(0f, 1f)
         var angle = 0f
+        var aim = 18f
+        var held = 18f
+        var lastGlass = 0
+        var still = 0
         var frames = 0
         while (t.state == PourState.POURING && frames < 60 * 30) {
-            val coming = t.inGlass + t.airborne
-            angle = when {
-                coming >= lv.target - 16 -> max(angle - 1.5f, 0f) // nearly there: tip back
-                t.airborne < 10 -> min(angle + 0.15f, 60f) // not pouring yet: tip a little more
-                t.airborne > 25 -> angle - 0.1f // pouring hard: ease off a touch
-                else -> angle // a steady stream: hold
+            if (t.inGlass + t.airborne >= lv.target - 12) {
+                if (aim > 0f) held = aim
+                aim = 0f
+            } else if (aim == 0f && t.airborne == 0 && t.inGlass < lv.target - lv.tolerance) {
+                aim = held - 2f // a little short: top it up, gently
+            } else if (aim > 0f) {
+                if (t.inGlass == lastGlass && t.airborne == 0) still++ else still = 0
+                if (still > 45) { aim = min(aim + 3f, 45f); still = 0 }
             }
+            lastGlass = t.inGlass
+            // A hand tips forward at about 25 degrees a second and back at 60.
+            angle += (aim - angle).coerceIn(-60f / 60f, 25f / 60f)
             t.tilt(angle)
             frames++
         }
         println("POUR solved=${t.state} in ${frames / 60f}s glass=${t.inGlass} spilled=${t.spilled} stars=${t.stars()}")
         assertEquals(PourState.SOLVED, t.state)
         assertTrue(t.stars() >= 2, "spilled ${t.spilled}")
+    }
+
+    /** Held at a comfortable angle, the stream lands in the glass, not past it. */
+    @Test
+    fun aSteadyTiltPoursIntoTheGlass() {
+        for (deg in listOf(18f, 22f)) {
+            val t = PourTable(PourLevels.FIRST)
+            t.tilt(0f, 1f)
+            for (i in 1..60) t.tilt(deg * i / 60f)
+            t.tilt(deg, 1.5f)
+            for (i in 59 downTo 0) t.tilt(deg * i / 60f)
+            t.tilt(0f, 2f)
+            println("STEADY $deg: glass=${t.inGlass} spilled=${t.spilled}")
+            assertTrue(t.inGlass > 20, "$deg°: only ${t.inGlass} reached the glass")
+            assertTrue(t.spilled * 4 < t.inGlass, "$deg°: spilled ${t.spilled}, glass ${t.inGlass}")
+        }
     }
 
     @Test

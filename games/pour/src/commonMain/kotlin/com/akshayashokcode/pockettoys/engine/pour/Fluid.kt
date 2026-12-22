@@ -276,7 +276,7 @@ class Fluid(
         /** Rest spacing between particles, in canvas units. */
         const val SPACING = 15f
         const val SUBSTEP = 1f / 240f
-        const val MAX_SUBSTEPS = 8
+        const val MAX_SUBSTEPS = 24
         const val MAX_SPEED = 3500f
         const val MAX_NEIGHBOURS = 64
 
