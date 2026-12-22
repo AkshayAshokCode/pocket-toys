@@ -157,7 +157,7 @@ class PourTable(level: PourLevel, h: Float = 48f) {
      */
     fun update(dt: Float, gx: Float, gy: Float) {
         val scale = GRAVITY / 9.80665f
-        // The liquid runs faster than the clock: see TIME_SCALE.
+        // Simulated time per real time: see TIME_SCALE.
         fluid.step(dt * TIME_SCALE, gx * scale, gy * scale)
         count()
         if (state != PourState.POURING) return
@@ -252,12 +252,10 @@ class PourTable(level: PourLevel, h: Float = 48f) {
         /** Canvas units per (simulated) second² for 1 g. */
         const val GRAVITY = 2600f
         /**
-         * Simulated seconds per real second. At 1 the liquid felt floaty, like low gravity:
-         * on a phone the jug is a few centimetres wide, where real water moves 4 to 5 times
-         * faster than that. Speeding the whole simulation up keeps it just as stable (every
-         * step is the same) while it falls and sloshes like water. Same as gravity × 6.25.
+         * Simulated seconds per real second. 1 is the original pace, which players
+         * preferred; 1.7 and 2.5 felt too quick.
          */
-        const val TIME_SCALE = 1.7f
+        const val TIME_SCALE = 1f
         /** How much canvas area one settled particle fills; measured by FluidTest. */
         var AREA_PER_DROP = 241f
         const val SETTLE_SECONDS = 0.8f
