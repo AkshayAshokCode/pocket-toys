@@ -4,7 +4,7 @@ import BallPuzzle
 
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        BallPuzzleViewControllerKt.BallPuzzleViewController()
+        BallPuzzleViewControllerKt.BallPuzzleViewController(makeGlass: liquidGlass())
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}

@@ -43,7 +43,18 @@ import com.akshayashokcode.pockettoys.ringtoss.RingTossStyle
 import com.akshayashokcode.pockettoys.ui.CompleteCard
 import com.akshayashokcode.pockettoys.ui.HowTo
 import com.akshayashokcode.pockettoys.ui.LevelGrid
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import com.akshayashokcode.pockettoys.ui.AppStyle
+import com.akshayashokcode.pockettoys.ui.glass.GlassScene
+import com.akshayashokcode.pockettoys.ui.glass.forceSteppedLens
+import com.akshayashokcode.pockettoys.ui.glass.glass
 import androidx.compose.runtime.Composable
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -163,11 +174,11 @@ class RenderTest {
         }
     }
 
-    /** Renders [content] for [frames] frames (animations run) and saves the last one. */
-    private fun shot(name: String, frames: Int = 60, content: @Composable () -> Unit) {
+    /** Renders [content] for [frames] frames, [stepNanos] apart (animations run), and saves the last one. */
+    private fun shot(name: String, frames: Int = 60, stepNanos: Long = 16_666_667L, content: @Composable () -> Unit) {
         ImageComposeScene(1080, 2340, Density(2.625f)) { content() }.use { scene ->
             var t = 0L
-            repeat(frames) { scene.render(t); t += 16_666_667L }
+            repeat(frames) { scene.render(t); t += stepNanos }
             ImageIO.write(scene.render(t).toComposeImageBitmap().toAwtImage(), "png", File(outDir, "$name.png"))
         }
     }
@@ -248,6 +259,57 @@ class RenderTest {
         for (k in 0 until 4) shot("ball-daily-kind-$k", 30) {
             BallPuzzleGame(PlatformServices(), null, RenderLayers(), BackHandlers(), showPerf = false, onExit = {}, session = Session(Days.FIRST + k))
         }
+    }
+
+    /** A solved game under its card, and the buttons, in both kinds of glass. */
+    @Test
+    fun glassScreenshots() {
+        for (stepped in listOf(false, true)) {
+            forceSteppedLens = stepped
+            val kind = if (stepped) "stepped" else "shader"
+            try {
+                shot("glass-$kind-ring-title", 10, 100_000_000L) { RingTossApp(PlatformServices(store = storeWithProgress("rings."))) }
+                shot("glass-$kind-ball-title", 10, 100_000_000L) { BallPuzzleApp(PlatformServices(store = storeWithProgress("ball."))) }
+                shot("glass-$kind-ring-card", 10, 100_000_000L) {
+                    GlassScene({ RingTossGame(PlatformServices(), null, BackHandlers(), onExit = {}) }) { SolvedCard(RingTossStyle) }
+                }
+                shot("glass-$kind-ball-card", 10, 100_000_000L) {
+                    GlassScene({ BallPuzzleGame(PlatformServices(), null, RenderLayers(), BackHandlers(), showPerf = false, onExit = {}) }) { SolvedCard(BallPuzzleStyle) }
+                }
+            } finally {
+                forceSteppedLens = false
+            }
+        }
+    }
+
+    /** The glass must show what is behind it: a stripe behind a clear button comes through. */
+    @Test
+    fun glassShowsWhatIsBehind() {
+        for (stepped in listOf(false, true)) {
+            forceSteppedLens = stepped
+            try {
+                ImageComposeScene(200, 200, Density(1f)) {
+                    GlassScene({ Box(Modifier.fillMaxSize().background(Color.Red)) }) {
+                        Box(Modifier.align(Alignment.Center).size(100.dp).glass(null, Color.Blue.copy(alpha = 0.25f)))
+                    }
+                }.use { scene ->
+                    scene.render(0L)
+                    val c = scene.render(16_666_667L).toComposeImageBitmap().toPixelMap()[100, 110]
+                    assertTrue(c.red > 0.65f && c.blue in 0.15f..0.4f, "stepped=$stepped: middle of the glass is $c")
+                }
+            } finally {
+                forceSteppedLens = false
+            }
+        }
+    }
+
+    @Composable
+    private fun SolvedCard(style: AppStyle) {
+        val u = Units({ (it / 2.625f).sp }, { (it / 2.625f).dp })
+        CompleteCard(
+            u, style, "SOLVED!", 9.4f, 9.4f, newBest = true, stars = 3, goal = "All three stars!", note = "Unlocked: Neon!",
+            nextLabel = "NEXT", onRetry = {}, onNext = {},
+        )
     }
 
     @Test

@@ -105,6 +105,7 @@ val BallPuzzleStyle = AppStyle(
     onAccent = BROWN,
     chip = Color(0x55000000),
     onChip = CREAM,
+    glass = Color(0x401A0A02),
     panel = Color(0xFFFFF6E5),
     onPanel = BROWN,
     onPanelSoft = BROWN.copy(alpha = 0.6f),

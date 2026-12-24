@@ -16,6 +16,17 @@ import kotlin.math.sin
 /** Small line icons, drawn rather than loaded, so they scale crisply and need no assets. */
 enum class Glyph { HOME, RESTART, LEVELS, SOUND_ON, SOUND_OFF, VIBRATE_ON, VIBRATE_OFF, HELP, PLAY, LOCK, CHECK, CLOSE, NEXT, STAR, FLAME, CALENDAR, GIFT }
 
+/** What a screen reader says for a button showing only this icon. */
+val Glyph.spoken: String
+    get() = when (this) {
+        Glyph.SOUND_ON -> "Sound, on"
+        Glyph.SOUND_OFF -> "Sound, off"
+        Glyph.VIBRATE_ON -> "Vibration, on"
+        Glyph.VIBRATE_OFF -> "Vibration, off"
+        Glyph.HELP -> "How to play"
+        else -> name.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
 /** Draws [g] centred in this scope's size, in [color]. */
 fun DrawScope.drawGlyph(g: Glyph, color: Color) {
     val s = size.minDimension

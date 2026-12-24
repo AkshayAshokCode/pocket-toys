@@ -32,6 +32,7 @@ import com.akshayashokcode.pockettoys.Collection
 import com.akshayashokcode.pockettoys.DailyRecord
 import com.akshayashokcode.pockettoys.Days
 import com.akshayashokcode.pockettoys.totalStars
+import com.akshayashokcode.pockettoys.ui.glass.GlassScene
 import com.akshayashokcode.pockettoys.ui.Session
 import com.akshayashokcode.pockettoys.ui.TargetBadge
 import com.akshayashokcode.pockettoys.ui.goalText
@@ -191,98 +192,105 @@ fun RingTossGame(
         val topInset = insets.getTop(density).toFloat()
         val bottomInset = insets.getBottom(density).toFloat()
 
-        style.backdrop()
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(Unit) {
-                // Both thumbs at once: each touch presses whichever button it's on.
-                awaitPointerEventScope {
-                    val was = BooleanArray(2)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        var left = false
-                        var right = false
-                        for (c in event.changes) {
-                            if (!c.pressed) continue
-                            when (renderer.layout.buttonAt(c.position.x, c.position.y)) {
-                                0 -> left = true
-                                1 -> right = true
+        // The cards in front are glass over the whole game; the bar is glass over the backdrop.
+        GlassScene(
+            covered = hud.solvedSeconds.floatValue >= 0f || hud.pickerOpen.value,
+            behind = {
+                GlassScene({ style.backdrop() }) {
+                    Canvas(
+                        Modifier.fillMaxSize().pointerInput(Unit) {
+                            // Both thumbs at once: each touch presses whichever button it's on.
+                            awaitPointerEventScope {
+                                val was = BooleanArray(2)
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    var left = false
+                                    var right = false
+                                    for (c in event.changes) {
+                                        if (!c.pressed) continue
+                                        when (renderer.layout.buttonAt(c.position.x, c.position.y)) {
+                                            0 -> left = true
+                                            1 -> right = true
+                                        }
+                                    }
+                                    for (side in 0..1) {
+                                        val down = if (side == 0) left else right
+                                        if (down && !was[side]) feedback.pressed()
+                                        was[side] = down
+                                        tank.setJet(side, down)
+                                        renderer.setPressed(side, down)
+                                    }
+                                }
                             }
+                        },
+                    ) {
+                        loop.tick.longValue // redraw every frame; nothing recomposes
+                        renderer.layout(size.width, size.height, topInset + 330f * unit, bottomInset + 40f * unit, unit)
+                        renderer.draw(this, tank, bubbles)
+                    }
+
+                    Column(
+                        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val index = hud.levelIndex.intValue
+                        val lv = playLevels[index]
+                        PlayBar(
+                            u, style, index + 1, lv.name, onExit,
+                            onRestart = { play(hud.levelIndex.intValue) },
+                            onLevels = if (daily) null else ({ hud.pickerOpen.value = true }),
+                            caption = if (daily) "DAILY #${Days.number(session.dailyDay)}" else "LEVEL ${index + 1}",
+                        )
+                        val tenths = hud.tenths.intValue
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Label("${tenths / 10}.${tenths % 10}", u.sp(64f), style.ink, FontWeight.Black)
+                            Label(" s", u.sp(40f), style.inkSoft, FontWeight.Bold)
+                            Spacer(Modifier.width(u.dp(36f)))
+                            Pips(hud.scored.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
+                            Spacer(Modifier.width(u.dp(36f)))
+                            TargetBadge(targets[index], tenths / 10f, u, style)
                         }
-                        for (side in 0..1) {
-                            val down = if (side == 0) left else right
-                            if (down && !was[side]) feedback.pressed()
-                            was[side] = down
-                            tank.setJet(side, down)
-                            renderer.setPressed(side, down)
-                        }
+                        val hint = lv.hint.ifEmpty { if (lv.sorts) "each ring on its own colour" else "" }
+                        if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
                     }
                 }
             },
         ) {
-            loop.tick.longValue // redraw every frame; nothing recomposes
-            renderer.layout(size.width, size.height, topInset + 330f * unit, bottomInset + 40f * unit, unit)
-            renderer.draw(this, tank, bubbles)
-        }
-
-        Column(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val index = hud.levelIndex.intValue
-            val lv = playLevels[index]
-            PlayBar(
-                u, style, index + 1, lv.name, onExit,
-                onRestart = { play(hud.levelIndex.intValue) },
-                onLevels = if (daily) null else ({ hud.pickerOpen.value = true }),
-                caption = if (daily) "DAILY #${Days.number(session.dailyDay)}" else "LEVEL ${index + 1}",
-            )
-            val tenths = hud.tenths.intValue
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("${tenths / 10}.${tenths % 10}", u.sp(64f), style.ink, FontWeight.Black)
-                Label(" s", u.sp(40f), style.inkSoft, FontWeight.Bold)
-                Spacer(Modifier.width(u.dp(36f)))
-                Pips(hud.scored.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
-                Spacer(Modifier.width(u.dp(36f)))
-                TargetBadge(targets[index], tenths / 10f, u, style)
+            val solved = hud.solvedSeconds.floatValue
+            if (solved >= 0f && !hud.pickerOpen.value) {
+                val index = hud.levelIndex.intValue
+                progress.version.intValue
+                val t = targets[index]
+                val best = if (record != null) record.best(record.today) else progress.best(index)
+                val last = !daily && index == playLevels.lastIndex
+                val unlocked = hud.unlocked.value
+                CompleteCard(
+                    u, style, if (daily) "DAILY DONE!" else "ALL RINGS ON!", solved, best, hud.newBest.value,
+                    stars = t.stars(solved),
+                    goal = goalText(t, best),
+                    note = when {
+                        unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
+                        record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"
+                        last -> "You've cleared every tank!"
+                        else -> ""
+                    },
+                    nextLabel = if (daily) "DONE" else if (last) "LEVELS" else "NEXT",
+                    big = last || unlocked.isNotEmpty(),
+                    onRetry = { play(index) },
+                    onNext = {
+                        when {
+                            daily -> onExit?.invoke() ?: play(0)
+                            last -> hud.pickerOpen.value = true
+                            else -> play(index + 1)
+                        }
+                    },
+                )
             }
-            val hint = lv.hint.ifEmpty { if (lv.sorts) "each ring on its own colour" else "" }
-            if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
-        }
 
-        val solved = hud.solvedSeconds.floatValue
-        if (solved >= 0f && !hud.pickerOpen.value) {
-            val index = hud.levelIndex.intValue
-            progress.version.intValue
-            val t = targets[index]
-            val best = if (record != null) record.best(record.today) else progress.best(index)
-            val last = !daily && index == playLevels.lastIndex
-            val unlocked = hud.unlocked.value
-            CompleteCard(
-                u, style, if (daily) "DAILY DONE!" else "ALL RINGS ON!", solved, best, hud.newBest.value,
-                stars = t.stars(solved),
-                goal = goalText(t, best),
-                note = when {
-                    unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
-                    record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"
-                    last -> "You've cleared every tank!"
-                    else -> ""
-                },
-                nextLabel = if (daily) "DONE" else if (last) "LEVELS" else "NEXT",
-                big = last || unlocked.isNotEmpty(),
-                onRetry = { play(index) },
-                onNext = {
-                    when {
-                        daily -> onExit?.invoke() ?: play(0)
-                        last -> hud.pickerOpen.value = true
-                        else -> play(index + 1)
-                    }
-                },
-            )
-        }
-
-        if (hud.pickerOpen.value) {
-            LevelGrid(u, style, levels.map { it.name }, progress, levelTargets, hud.levelIndex.intValue, onPick = ::play) {
-                hud.pickerOpen.value = false
+            if (hud.pickerOpen.value) {
+                LevelGrid(u, style, levels.map { it.name }, progress, levelTargets, hud.levelIndex.intValue, onPick = ::play) {
+                    hud.pickerOpen.value = false
+                }
             }
         }
     }
