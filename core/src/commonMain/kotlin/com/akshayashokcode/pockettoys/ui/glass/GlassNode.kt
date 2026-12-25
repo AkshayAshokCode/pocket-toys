@@ -41,7 +41,7 @@ import kotlin.math.sqrt
 private val BUTTON_BLUR = 2.dp
 
 /** Blur behind a card: enough to read text over a moving toy. */
-val CARD_BLUR = 14.dp
+val CARD_BLUR = 8.dp
 
 /**
  * Makes this a piece of glass over the back of the [GlassScene] it's in. [radius] is the
@@ -160,9 +160,23 @@ internal class GlassNode(
         if (back == null || topLeft == Offset.Unspecified || size.minDimension < 1f) {
             drawRoundRect(tint, cornerRadius = CornerRadius(r))
         } else {
+            // Buttons only: a card pops in on a layer that would cut its shadow off.
+            if (blur <= BUTTON_BLUR) drawShadow(r)
             drawGlass(back, r)
         }
         drawContent()
+    }
+
+    /** A soft shadow under the glass, so it stands off a pale background. The glass covers its middle. */
+    private fun DrawScope.drawShadow(r: Float) {
+        val spread = SHADOW.toPx()
+        for (k in SHADOW_STEPS downTo 1) {
+            val out = spread * k / SHADOW_STEPS
+            drawRoundRect(
+                Color.Black.copy(alpha = 0.022f), Offset(-out, -out + spread * 0.25f),
+                Size(size.width + 2 * out, size.height + 2 * out), CornerRadius(r + out),
+            )
+        }
     }
 
     private fun DrawScope.drawGlass(back: GraphicsLayer, r: Float) {
@@ -170,10 +184,10 @@ internal class GlassNode(
         val blurPx = blur.toPx()
         // The blur needs to see a little past the edge.
         val pad = ceil(blurPx * 2f)
-        val bevel = min(BEVEL.toPx(), size.minDimension * 0.3f)
+        val bevel = min(BEVEL.toPx(), size.minDimension * 0.4f)
         val now = LensSpec(
             Offset(size.width / 2f + pad, size.height / 2f + pad), size, r, bevel,
-            depth = min(DEPTH.toPx(), size.minDimension * 0.28f), blurPx, tint, rim = 1.1.dp.toPx(),
+            depth = min(DEPTH.toPx(), size.minDimension * 0.5f), blurPx, tint, rim = 1.1.dp.toPx(),
         )
         val changed = now != spec
         if (changed) {
@@ -212,13 +226,15 @@ internal class GlassNode(
             val c = CornerRadius((l.radius - inset).coerceAtLeast(0f))
             addRoundRect(RoundRect(size.toRect().deflate(inset), c))
         }
+        // Scaling can't bend as far as the shader does without tearing.
+        val depth = min(l.depth, size.minDimension * 0.28f)
         for (k in 0..STEPS) {
             val t = 1f - k / STEPS.toFloat()
-            val shift = l.depth * (1f - sqrt(1f - t * t * 0.96f))
+            val shift = depth * (1f - sqrt(1f - t * t * 0.96f))
             val w = size.width / 2f
             val h = size.height / 2f
             clipPath(outline(l.bevel * (1f - t))) {
-                scale(w / (w - shift), h / (h - shift)) {
+                scale(w / (w - shift) / (1f - LENS_MAGNIFY), h / (h - shift) / (1f - LENS_MAGNIFY)) {
                     translate(-pad, -pad) { drawLayer(seen) }
                 }
             }
@@ -243,8 +259,10 @@ internal class GlassNode(
     }
 
     private companion object {
-        val BEVEL = 14.dp
-        val DEPTH = 13.dp
+        val BEVEL = 22.dp
+        val DEPTH = 30.dp
         const val STEPS = 10
+        val SHADOW = 7.dp
+        const val SHADOW_STEPS = 6
     }
 }

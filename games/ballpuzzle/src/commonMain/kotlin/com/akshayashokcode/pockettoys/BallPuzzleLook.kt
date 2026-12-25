@@ -65,6 +65,9 @@ private val GRAIN = FloatArray(4 * 90).also { g ->
     }
 }
 
+private const val PLANKS = 11
+private val PLANK_SHADES = floatArrayOf(0.05f, -0.10f, 0.12f, -0.04f, 0.08f, -0.14f, 0.02f)
+
 /** A warm wooden desk under a lamp: planks, grain, and light pooling in the middle. */
 @Composable
 fun DeskBackdrop() {
@@ -72,6 +75,12 @@ fun DeskBackdrop() {
         val w = size.width
         val h = size.height
         drawRect(Brush.verticalGradient(listOf(Color(0xFF8A5A36), Color(0xFF6E4427), Color(0xFF5A361F))))
+        // Planks, each its own shade: something for the glass to bend.
+        val plank = h / PLANKS
+        for (k in 0 until PLANKS) {
+            val shade = PLANK_SHADES[k % PLANK_SHADES.size]
+            drawRect(if (shade < 0f) Color.Black.copy(alpha = -shade) else Color(0xFFFFD9A0).copy(alpha = shade), Offset(0f, plank * k), Size(w, plank))
+        }
         // Grain: long gentle waves running across the planks.
         for (i in 0 until 90) {
             val y0 = GRAIN[4 * i] * h
@@ -86,10 +95,10 @@ fun DeskBackdrop() {
             drawPath(path, Color(0xFF2A160A).copy(alpha = GRAIN[4 * i + 3]), style = Stroke(GRAIN[4 * i + 2]))
         }
         // Plank seams.
-        for (k in 1..4) {
-            val y = h * k / 5f
-            drawRect(Color(0x55241208), Offset(0f, y - 2f), Size(w, 4f))
-            drawRect(Color(0x22FFE2B8), Offset(0f, y + 2f), Size(w, 2f))
+        for (k in 1 until PLANKS) {
+            val y = plank * k
+            drawRect(Color(0xAA1C0D05), Offset(0f, y - 3f), Size(w, 6f))
+            drawRect(Color(0x44FFE2B8), Offset(0f, y + 3f), Size(w, 3f))
         }
         // Lamp light and a dark vignette at the edges.
         drawRect(Brush.radialGradient(listOf(Color(0x40FFE0A8), Color(0x00FFE0A8)), Offset(w * 0.5f, h * 0.45f), h * 0.55f))
@@ -105,7 +114,8 @@ val BallPuzzleStyle = AppStyle(
     onAccent = BROWN,
     chip = Color(0x55000000),
     onChip = CREAM,
-    glass = Color(0x401A0A02),
+    glass = Color(0x2B1A0A02),
+    accentGlass = 0.7f,
     panel = Color(0xFFFFF6E5),
     onPanel = BROWN,
     onPanelSoft = BROWN.copy(alpha = 0.6f),

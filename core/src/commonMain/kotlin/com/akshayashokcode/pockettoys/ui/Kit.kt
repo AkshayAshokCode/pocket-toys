@@ -101,9 +101,6 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
 /** Light content on the buttons, so the glass under it should be dark. */
 private val AppStyle.darkGlass: Boolean get() = onChip.luminance() > 0.5f
 
-/** How much of the background coloured glass hides. */
-private const val ACCENT_GLASS = 0.78f
-
 /** A round icon button: glass inside a [GlassScene], a flat [background] elsewhere. */
 @Composable
 fun IconChip(glyph: Glyph, size: Dp, style: AppStyle, tint: Color = style.onChip, background: Color = style.chip, onClick: () -> Unit) {
@@ -132,14 +129,16 @@ fun PillButton(
     val fg = if (primary) style.onAccent else style.onChip
     val text = @Composable {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Label(label, u.sp(height * 0.34f), fg, FontWeight.Black)
+            // Light text needs a little help over glass.
+            val lift = if (LocalGlass.current != null && fg.luminance() > 0.5f) Color(0x66000000) else null
+            Label(label, u.sp(height * 0.34f), fg, FontWeight.Black, shadow = lift)
             if (caption.isNotEmpty()) Label(caption, u.sp(height * 0.18f), fg.copy(alpha = 0.8f), FontWeight.SemiBold)
         }
     }
     if (LocalGlass.current != null) {
         GlassButton(
             if (caption.isEmpty()) label else "$label, $caption", null,
-            if (primary) style.accent.copy(alpha = ACCENT_GLASS) else style.glass,
+            if (primary) style.accent.copy(alpha = style.accentGlass) else style.glass,
             Modifier.size(u.dp(width), u.dp(height)),
             accent = primary, dark = fg.luminance() > 0.5f, onClick = onClick,
         ) { text() }
@@ -235,7 +234,7 @@ fun CompleteCard(
                 .padding(horizontal = u.dp(56f), vertical = u.dp(56f)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Label(headline, u.sp(60f), style.accent, FontWeight.Black)
+            Label(headline, u.sp(60f), style.onPanel, FontWeight.Black)
             Spacer(Modifier.height(u.dp(20f)))
             StarRow(stars, u, 130f, style.star, style.onPanelSoft.copy(alpha = 0.22f), animate = true)
             Spacer(Modifier.height(u.dp(14f)))
@@ -271,7 +270,7 @@ fun CompleteCard(
 @Composable
 fun Modifier.cardGlass(u: Units, style: AppStyle): Modifier {
     val solid = LocalGlass.current == null
-    return glass(u.dp(56f), if (solid) style.panel else style.panel.copy(alpha = 0.8f), CARD_BLUR)
+    return glass(u.dp(56f), if (solid) style.panel else style.panel.copy(alpha = 0.6f), CARD_BLUR)
 }
 
 /** Three stars, [count] of them lit. With [animate] the lit ones pop in one after another. */

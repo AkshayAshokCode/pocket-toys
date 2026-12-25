@@ -34,6 +34,9 @@ var forceSteppedLens = false
 /** Whether glass must be told to redraw when what's behind it changes. */
 internal expect val glassNeedsManualRedraw: Boolean
 
+/** How much the middle of the glass magnifies: 0.12 shows things about 14 % larger. */
+internal const val LENS_MAGNIFY = 0.12f
+
 /**
  * A rounded slab of glass, in the shader language Android (AGSL) and Skia (SkSL, on iOS and
  * desktop) share. The rim is a quarter circle in profile, so the picture bends more and more
@@ -41,6 +44,7 @@ internal expect val glassNeedsManualRedraw: Boolean
  * from the top left and glints off the opposite corner too.
  */
 internal const val LENS_SHADER = """
+const float MAGNIFY = $LENS_MAGNIFY;
 uniform shader background;
 uniform float2 center;
 uniform float2 halfSize;
@@ -64,17 +68,21 @@ half4 main(float2 p) {
 
     float inside = max(-d, 0.0);
     float t = clamp(1.0 - inside / bevel, 0.0, 1.0);
-    float bend = 1.0 - sqrt(max(1.0 - t * t, 0.0));
-    float2 shift = -n * depth * bend;
+    float bend = mix(t * t, 1.0 - sqrt(max(1.0 - t * t, 0.0)), 0.35);
+    // The whole slab magnifies a little, so lines behind it jump where they meet the edge.
+    float2 shift = -n * depth * bend - q * MAGNIFY;
     float3 seen;
     if (t > 0.0) {
+        float2 split = n * depth * bend * 0.16;
         seen = float3(
-            background.eval(p + shift * 0.88).r,
+            background.eval(p + shift + split).r,
             background.eval(p + shift).g,
-            background.eval(p + shift * 1.12).b);
+            background.eval(p + shift - split).b);
     } else {
-        seen = float3(background.eval(p).rgb);
+        seen = float3(background.eval(p + shift).rgb);
     }
+    // Glass deepens the colours that come through it.
+    seen = clamp(mix(float3(dot(seen, float3(0.30, 0.59, 0.11))), seen, 1.3), 0.0, 1.0);
     float3 color = mix(seen, tint.rgb, tint.a);
 
     // Light: a soft sheen from above, a glow round the curve, and a bright line on the edge.
@@ -82,7 +90,7 @@ half4 main(float2 p) {
     float down = q.y / halfSize.y;
     color += 0.07 * clamp(-down, 0.0, 1.0);
     color += 0.16 * bend * max(facing, 0.0);
-    color -= 0.10 * bend * max(-facing, 0.0);
+    color -= 0.22 * bend * max(-facing, 0.0);
     float glint = 0.18 + 0.72 * facing * facing * (facing > 0.0 ? 1.0 : 0.6);
     color += glint * exp(-inside / rim);
 

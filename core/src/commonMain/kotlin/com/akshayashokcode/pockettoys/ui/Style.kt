@@ -20,6 +20,8 @@ class AppStyle(
     val onChip: Color,
     /** The tint of clear glass buttons: keep it faint, but enough for [onChip] to read. */
     val glass: Color,
+    /** How much of the background a primary glass button hides. */
+    val accentGlass: Float = 0.6f,
     /** Cards and sheets (level complete, how to play). */
     val panel: Color,
     val onPanel: Color,
