@@ -100,24 +100,16 @@ fun DeskBackdrop() {
 }
 
 /** Carved wood: pale maple for PLAY, walnut for the rest. */
-val WoodButtons = ToyButtons(
+private val WoodButtons = ToyButtons(
     main = ToyMaterial(
         listOf(Color(0xFFF3CB8B), Color(0xFFE2AC62), Color(0xFFCB8E45)), side = Color(0xFF7C4A1F),
-        ink = Color(0xFF3B1F0C), cut = Color(0x80FFF0D0), finish = ToyMaterial.Finish.WOOD,
+        ink = Color(0xFF3B1F0C), cut = Color(0x80FFF0D0),
     ),
     small = ToyMaterial(
         listOf(Color(0xFFA86B3C), Color(0xFF8D552C), Color(0xFF74421F)), side = Color(0xFF3A1D0B),
-        ink = CREAM, cut = Color(0x80200E04), finish = ToyMaterial.Finish.WOOD,
+        ink = CREAM, cut = Color(0x80200E04),
     ),
 )
-
-private val BRASS = ToyMaterial(
-    listOf(Color(0xFFFBE7A6), Color(0xFFE6BD57), Color(0xFFC8952F), Color(0xFFDDB04A)), side = Color(0xFF74500F),
-    ink = Color(0xFF3B2505), cut = Color(0x99FFF6D0), finish = ToyMaterial.Finish.METAL,
-)
-
-/** Polished brass, engraved. */
-val BrassButtons = ToyButtons(main = BRASS, small = BRASS)
 
 /** Ball Puzzle's colours outside the board. */
 val BallPuzzleStyle = AppStyle(

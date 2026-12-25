@@ -608,7 +608,7 @@ private fun MenuTile(
     else GlassButton(spoken, u.dp(48f), style.glass, Modifier.size(u.dp(220f), u.dp(200f)), dark = style.darkGlass, onClick = onClick, content = content)
 }
 
-/** Something new, on a wood or brass button, where the accent colour would be lost. */
+/** Something new, on a wooden button, where the accent colour would be lost. */
 private val BADGE = Color(0xFFE5432F)
 
 /** Flame orange: the streak. */

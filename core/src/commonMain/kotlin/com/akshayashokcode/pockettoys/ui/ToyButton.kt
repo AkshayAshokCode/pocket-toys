@@ -39,7 +39,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** What a [ToyButton] is made of. */
+/** The wood a [ToyButton] is made of. */
 class ToyMaterial(
     /** The top face, from its top edge to its bottom edge. */
     val face: List<Color>,
@@ -49,10 +49,7 @@ class ToyMaterial(
     val ink: Color,
     /** The lit (or, on dark wood, shaded) lower lip of the cut. */
     val cut: Color,
-    val finish: Finish,
-) {
-    enum class Finish { WOOD, METAL }
-}
+)
 
 /** A game's buttons as solid pieces, in place of glass: [main] for PLAY and NEXT, [small] for the rest. */
 class ToyButtons(val main: ToyMaterial, val small: ToyMaterial)
@@ -114,27 +111,12 @@ private fun CacheDrawScope.face(m: ToyMaterial, radius: Dp?): DrawResult {
     val line = (size.height * 0.018f).coerceAtLeast(1f)
     val outline = Path().apply { addRoundRect(RoundRect(size.toRect(), CornerRadius(r))) }
     val fill = Brush.verticalGradient(m.face)
-    val grain = if (m.finish == ToyMaterial.Finish.WOOD) grain(size) else emptyList()
-    // Metal catches the light in a slanted streak.
-    val streak = Brush.linearGradient(
-        0.28f to Color.Transparent, 0.38f to Color.White.copy(alpha = 0.32f), 0.44f to Color.White.copy(alpha = 0.10f),
-        0.48f to Color.White.copy(alpha = 0.22f), 0.56f to Color.Transparent,
-        start = Offset.Zero, end = Offset(size.width, size.height),
-    )
+    val grain = grain(size)
     val rim = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.55f), 0.45f to Color.White.copy(alpha = 0.08f), 1f to Color.Black.copy(alpha = 0.28f))
     return onDrawBehind {
         drawPath(outline, fill)
-        when (m.finish) {
-            ToyMaterial.Finish.WOOD -> clipPath(outline) {
-                for ((i, g) in grain.withIndex()) drawPath(g, m.side.copy(alpha = 0.16f + 0.08f * (i % 3)), style = Stroke(line * (0.7f + 0.5f * (i % 2))))
-            }
-            ToyMaterial.Finish.METAL -> {
-                drawPath(outline, streak)
-                // A groove turned into the metal, just inside the edge.
-                val g = line * 4.5f
-                drawRoundRect(m.side.copy(alpha = 0.45f), Offset(g, g), Size(size.width - 2 * g, size.height - 2 * g), CornerRadius((r - g).coerceAtLeast(0f)), style = Stroke(line))
-                drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(g, g + line), Size(size.width - 2 * g, size.height - 2 * g), CornerRadius((r - g).coerceAtLeast(0f)), style = Stroke(line * 0.6f))
-            }
+        clipPath(outline) {
+            for ((i, g) in grain.withIndex()) drawPath(g, m.side.copy(alpha = 0.16f + 0.08f * (i % 3)), style = Stroke(line * (0.7f + 0.5f * (i % 2))))
         }
         drawRoundRect(rim, Offset(line / 2f, line / 2f), Size(size.width - line, size.height - line), CornerRadius(r - line / 2f), style = Stroke(line))
     }
