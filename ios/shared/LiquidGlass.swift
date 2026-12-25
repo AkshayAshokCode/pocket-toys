@@ -13,7 +13,8 @@ func liquidGlass() -> ((UIColor?, NSNumber?) -> UIVisualEffectView)? {
     #if compiler(>=6.2)
     if #available(iOS 26.0, *) {
         return { tint, radius in
-            let glass = UIGlassEffect(style: .regular)
+            // Clear, not regular: regular glass is nearly solid over the games' backdrops.
+            let glass = UIGlassEffect(style: .clear)
             // Flexes and shines under a finger.
             glass.isInteractive = true
             glass.tintColor = tint

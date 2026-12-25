@@ -78,7 +78,7 @@ fun NoGlass(content: @Composable () -> Unit) = CompositionLocalProvider(LocalGla
 interface NativeGlass {
     /**
      * A glass button filling [modifier]'s size. [radius] is its corners', null for fully round
-     * ends; [tint] colours it, null for clear; [dark] suits light content.
+     * ends; [tint] colours it, its alpha how strongly; [dark] suits light content.
      */
     @Composable
     fun Button(
@@ -96,7 +96,7 @@ val LocalNativeGlass = compositionLocalOf<NativeGlass?> { null }
  * @param label what screen readers say, where the system draws the button
  * @param radius the corners', or null for fully round ends
  * @param tint the glass's colour; its alpha is how much of the background it hides
- * @param accent the button is coloured, not clear: the system's glass takes [tint] too
+ * @param accent the button is coloured, not clear: the system's glass gets more of [tint]
  * @param dark the content is light, so the system's glass should be dark
  */
 @Composable
@@ -112,7 +112,9 @@ fun GlassButton(
 ) {
     val native = LocalNativeGlass.current
     if (native != null) {
-        native.Button(label, radius, if (accent) tint.copy(alpha = 1f) else null, dark, modifier, onClick, content)
+        // Apple's clear glass mutes a colour more than ours does, so a coloured button gets more of it.
+        val colour = if (accent) tint.copy(alpha = 1f - (1f - tint.alpha) * 0.6f) else tint
+        native.Button(label, radius, colour, dark, modifier, onClick, content)
     } else {
         Box(modifier.pressable(onClick = onClick).glass(radius, tint), Alignment.Center, content = content)
     }
