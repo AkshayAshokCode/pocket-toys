@@ -18,6 +18,12 @@ class AppStyle(
     /** Round icon buttons and secondary buttons. */
     val chip: Color,
     val onChip: Color,
+    /** The tint of clear glass buttons: keep it faint, but enough for [onChip] to read. */
+    val glass: Color,
+    /** How much of the background a primary glass button hides. */
+    val accentGlass: Float = 0.6f,
+    /** Solid wooden buttons in place of glass; null for glass. */
+    val buttons: ToyButtons? = null,
     /** Cards and sheets (level complete, how to play). */
     val panel: Color,
     val onPanel: Color,

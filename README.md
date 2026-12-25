@@ -197,6 +197,28 @@ Ten puzzles in `engine/.../Levels.kt`, easiest first. Level 2 is the prototype's
 Each game is a full screen with its own loop. In the playground, system back returns to
 the menu; in a single-game app there's no menu, so back closes the app.
 
+### Liquid glass
+
+Buttons and the level-complete card are glass: they blur and bend what's behind them. It is
+our own small kit in `core`'s `ui/glass`, no library. A screen is a `GlassScene` with a
+`behind` and a `front`; in front, `IconChip`, `PillButton` and `GlassButton` turn to glass by
+themselves, and `Modifier.glass` does it to anything else. Each game sets how clear its glass
+is in its look file (`AppStyle.glass`).
+
+| Where | What draws it |
+|-------|---------------|
+| iOS 26 and later | buttons: Apple's own Liquid Glass (`UIGlassEffect`); cards and the star count: our shader |
+| Older iOS, Android 13 and later | our shader (`LensShader.kt`) |
+| Android 12 | blur, with the lens drawn in steps |
+| Android 8 to 11 | the lens drawn in steps, no blur; cards are nearly solid |
+
+- Apple's glass is made in Swift (`ios/shared/LiquidGlass.swift`, shared by every Xcode
+  project) and needs Xcode 26 or later to build in; an older Xcode falls back to our shader.
+- Its buttons are real UIKit views above everything Compose draws, so a scene's `covered`
+  flag swaps them for our glass while a card or the level list is in front.
+- Keep glass to controls. Level tiles and how-to pages stay solid, and buttons on a glass
+  card are solid too (`NoGlass`): glass on glass is hard to read.
+
 ### App flow
 
 A single-game app runs through `ui/GameShell.kt`:

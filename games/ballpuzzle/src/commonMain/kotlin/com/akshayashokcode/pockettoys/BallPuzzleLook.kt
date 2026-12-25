@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.akshayashokcode.pockettoys.board.BoardTheme
 import com.akshayashokcode.pockettoys.ui.AppStyle
+import com.akshayashokcode.pockettoys.ui.ToyButtons
+import com.akshayashokcode.pockettoys.ui.ToyMaterial
 import com.akshayashokcode.pockettoys.Unlock
 import com.akshayashokcode.pockettoys.UnlockSet
 import com.akshayashokcode.pockettoys.ui.HowToPage
@@ -97,6 +99,18 @@ fun DeskBackdrop() {
     }
 }
 
+/** Carved wood: pale maple for PLAY, walnut for the rest. */
+private val WoodButtons = ToyButtons(
+    main = ToyMaterial(
+        listOf(Color(0xFFF3CB8B), Color(0xFFE2AC62), Color(0xFFCB8E45)), side = Color(0xFF7C4A1F),
+        ink = Color(0xFF3B1F0C), cut = Color(0x80FFF0D0),
+    ),
+    small = ToyMaterial(
+        listOf(Color(0xFFA86B3C), Color(0xFF8D552C), Color(0xFF74421F)), side = Color(0xFF3A1D0B),
+        ink = CREAM, cut = Color(0x80200E04),
+    ),
+)
+
 /** Ball Puzzle's colours outside the board. */
 val BallPuzzleStyle = AppStyle(
     ink = CREAM,
@@ -105,6 +119,8 @@ val BallPuzzleStyle = AppStyle(
     onAccent = BROWN,
     chip = Color(0x55000000),
     onChip = CREAM,
+    glass = Color(0x401A0A02),
+    buttons = WoodButtons,
     panel = Color(0xFFFFF6E5),
     onPanel = BROWN,
     onPanelSoft = BROWN.copy(alpha = 0.6f),

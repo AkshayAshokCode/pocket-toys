@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.akshayashokcode.pockettoys.board.BoardRenderer
 import com.akshayashokcode.pockettoys.board.BoardTheme
+import com.akshayashokcode.pockettoys.ui.glass.GlassScene
 import com.akshayashokcode.pockettoys.ui.AppStyle
 import com.akshayashokcode.pockettoys.ui.CompleteCard
 import com.akshayashokcode.pockettoys.ui.Label
@@ -311,94 +312,101 @@ fun BallPuzzleGame(
         fun dp(designPx: Float): Dp = with(density) { (designPx * unit).toDp() }
         val u = Units(::sp, ::dp)
 
-        style.backdrop()
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(unit) {
-                detectDragGestures(
-                    onDragEnd = { touch.release() },
-                    onDragCancel = { touch.release() },
-                ) { change, amount ->
-                    change.consume()
-                    touch.dragBy(amount.x / unit, amount.y / unit)
+        // The cards in front are glass over the whole game; the bar is glass over the backdrop.
+        GlassScene(
+            covered = hud.solvedSeconds.floatValue >= 0f || hud.pickerOpen.value || hud.tuneOpen.value,
+            behind = {
+                GlassScene({ style.backdrop() }) {
+                    Canvas(
+                        Modifier.fillMaxSize().pointerInput(unit) {
+                            detectDragGestures(
+                                onDragEnd = { touch.release() },
+                                onDragCancel = { touch.release() },
+                            ) { change, amount ->
+                                change.consume()
+                                touch.dragBy(amount.x / unit, amount.y / unit)
+                            }
+                        },
+                    ) {
+                        loop.tick.longValue // redraw every frame; read here only, so nothing recomposes
+                        val mark = TimeSource.Monotonic.markNow()
+                        val boardPx = DexterityBoard.SIZE * unit
+                        renderer.prepare(unit, board.level)
+                        renderer.draw(this, board, (size.width - boardPx) / 2f, size.height * 0.56f - boardPx / 2f, unit)
+                        stats.recordDraw(mark.elapsedNow().inWholeMicroseconds / 1000f)
+                    }
+
+                    Column(
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (showPerf) PerfOverlay(loop, stats, hud, theme, sp(26f), layers)
+                        val index = hud.levelIndex.intValue
+                        // RESTART also re-levels: the way the phone is held then becomes flat.
+                        PlayBar(
+                            u, style, index + 1, playLevels[index].name, onExit,
+                            onRestart = { play(hud.levelIndex.intValue) },
+                            onLevels = if (daily) null else ({ hud.pickerOpen.value = true }),
+                            caption = if (daily) "DAILY #${Days.number(session.dailyDay)}" else "LEVEL ${index + 1}",
+                        )
+                        val tenths = hud.tenths.intValue
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Label("${tenths / 10}.${tenths % 10}", u.sp(64f), style.ink, FontWeight.Black)
+                            Label(" s", u.sp(40f), style.inkSoft, FontWeight.Bold)
+                            Spacer(Modifier.width(u.dp(36f)))
+                            Pips(hud.seated.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
+                            Spacer(Modifier.width(u.dp(36f)))
+                            TargetBadge(targets[index], tenths / 10f, u, style)
+                        }
+                        val hint = playLevels[index].hint
+                        if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
+                    }
                 }
             },
         ) {
-            loop.tick.longValue // redraw every frame; read here only, so nothing recomposes
-            val mark = TimeSource.Monotonic.markNow()
-            val boardPx = DexterityBoard.SIZE * unit
-            renderer.prepare(unit, board.level)
-            renderer.draw(this, board, (size.width - boardPx) / 2f, size.height * 0.56f - boardPx / 2f, unit)
-            stats.recordDraw(mark.elapsedNow().inWholeMicroseconds / 1000f)
-        }
-
-        Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (showPerf) PerfOverlay(loop, stats, hud, theme, sp(26f), layers)
-            val index = hud.levelIndex.intValue
-            // RESTART also re-levels: the way the phone is held then becomes flat.
-            PlayBar(
-                u, style, index + 1, playLevels[index].name, onExit,
-                onRestart = { play(hud.levelIndex.intValue) },
-                onLevels = if (daily) null else ({ hud.pickerOpen.value = true }),
-                caption = if (daily) "DAILY #${Days.number(session.dailyDay)}" else "LEVEL ${index + 1}",
-            )
-            val tenths = hud.tenths.intValue
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("${tenths / 10}.${tenths % 10}", u.sp(64f), style.ink, FontWeight.Black)
-                Label(" s", u.sp(40f), style.inkSoft, FontWeight.Bold)
-                Spacer(Modifier.width(u.dp(36f)))
-                Pips(hud.seated.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
-                Spacer(Modifier.width(u.dp(36f)))
-                TargetBadge(targets[index], tenths / 10f, u, style)
-            }
-            val hint = playLevels[index].hint
-            if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
-        }
-
-        val solved = hud.solvedSeconds.floatValue
-        if (solved >= 0f && !hud.pickerOpen.value) {
-            val index = hud.levelIndex.intValue
-            progress.version.intValue
-            val t = targets[index]
-            val best = if (record != null) record.best(record.today) else progress.best(index)
-            val last = !daily && index == playLevels.lastIndex
-            val unlocked = hud.unlocked.value
-            CompleteCard(
-                u, style, if (daily) "DAILY DONE!" else "SOLVED!", solved, best, hud.newBest.value,
-                stars = t.stars(solved),
-                goal = goalText(t, best),
-                note = when {
-                    unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
-                    record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"
-                    last -> "You've solved every puzzle!"
-                    else -> ""
-                },
-                nextLabel = if (daily) "DONE" else if (last) "LEVELS" else "NEXT",
-                big = last || unlocked.isNotEmpty(),
-                onRetry = { play(index) },
-                onNext = {
-                    when {
-                        daily -> onExit?.invoke() ?: play(0)
-                        last -> hud.pickerOpen.value = true
-                        else -> play(index + 1)
-                    }
-                },
-            )
-        }
-
-        if (hud.pickerOpen.value) {
-            LevelGrid(u, style, levels.map { it.name }, progress, levelTargets, hud.levelIndex.intValue, onPick = ::play) { hud.pickerOpen.value = false }
-        }
-
-        if (hud.tuneOpen.value) {
-            Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-                TunePanel(
-                    tuning, hud.readout.value, theme, sp(30f),
-                    onChanged = { TuningStore.save(services.store, tuning) },
-                    onClose = { hud.tuneOpen.value = false },
+            val solved = hud.solvedSeconds.floatValue
+            if (solved >= 0f && !hud.pickerOpen.value) {
+                val index = hud.levelIndex.intValue
+                progress.version.intValue
+                val t = targets[index]
+                val best = if (record != null) record.best(record.today) else progress.best(index)
+                val last = !daily && index == playLevels.lastIndex
+                val unlocked = hud.unlocked.value
+                CompleteCard(
+                    u, style, if (daily) "DAILY DONE!" else "SOLVED!", solved, best, hud.newBest.value,
+                    stars = t.stars(solved),
+                    goal = goalText(t, best),
+                    note = when {
+                        unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
+                        record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"
+                        last -> "You've solved every puzzle!"
+                        else -> ""
+                    },
+                    nextLabel = if (daily) "DONE" else if (last) "LEVELS" else "NEXT",
+                    big = last || unlocked.isNotEmpty(),
+                    onRetry = { play(index) },
+                    onNext = {
+                        when {
+                            daily -> onExit?.invoke() ?: play(0)
+                            last -> hud.pickerOpen.value = true
+                            else -> play(index + 1)
+                        }
+                    },
                 )
+            }
+
+            if (hud.pickerOpen.value) {
+                LevelGrid(u, style, levels.map { it.name }, progress, levelTargets, hud.levelIndex.intValue, onPick = ::play) { hud.pickerOpen.value = false }
+            }
+
+            if (hud.tuneOpen.value) {
+                Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+                    TunePanel(
+                        tuning, hud.readout.value, theme, sp(30f),
+                        onChanged = { TuningStore.save(services.store, tuning) },
+                        onClose = { hud.tuneOpen.value = false },
+                    )
+                }
             }
         }
     }

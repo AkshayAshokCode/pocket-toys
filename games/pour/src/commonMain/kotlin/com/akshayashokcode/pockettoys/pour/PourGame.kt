@@ -47,11 +47,13 @@ import com.akshayashokcode.pockettoys.engine.pour.PourTable
 import com.akshayashokcode.pockettoys.platform.HapticKind
 import com.akshayashokcode.pockettoys.platform.PlatformServices
 import com.akshayashokcode.pockettoys.platform.SensorSample
+import com.akshayashokcode.pockettoys.ui.glass.GlassScene
 import com.akshayashokcode.pockettoys.ui.AppStyle
 import com.akshayashokcode.pockettoys.ui.CompleteCard
 import com.akshayashokcode.pockettoys.ui.Label
 import com.akshayashokcode.pockettoys.ui.PillButton
 import com.akshayashokcode.pockettoys.ui.PlayBar
+import com.akshayashokcode.pockettoys.ui.glass.NoGlass
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -72,16 +74,19 @@ fun KitchenBackdrop() {
         val w = size.width
         val h = size.height
         drawRect(Brush.verticalGradient(0f to Color(0xFFFFF4E3), 1f to Color(0xFFF7DDBE)))
-        // Big soft tiles: thin lighter grout lines.
+        // Big soft tiles, every other one a shade warmer, with grout the glass can bend.
         val tile = w / 6f
+        for (row in 0..(h / tile).toInt()) for (col in 0 until 6) {
+            if ((row + col) % 2 == 0) drawRect(Color(0x24E0A060), Offset(col * tile, row * tile), Size(tile, tile))
+        }
         var y = 0f
         while (y < h) {
-            drawRect(Color(0x14FFFFFF), Offset(0f, y), Size(w, 3f))
+            drawRect(Color(0x99FFFFFF), Offset(0f, y), Size(w, 4f))
             y += tile
         }
         var x = 0f
         while (x < w) {
-            drawRect(Color(0x14FFFFFF), Offset(x, 0f), Size(3f, h))
+            drawRect(Color(0x99FFFFFF), Offset(x, 0f), Size(4f, h))
             x += tile
         }
     }
@@ -94,6 +99,7 @@ val PourStyle = AppStyle(
     onAccent = Color.White,
     chip = Color(0xE6FFFFFF),
     onChip = INK,
+    glass = Color(0x4D7FBCE0),
     panel = CREAM,
     onPanel = INK,
     onPanelSoft = INK.copy(alpha = 0.6f),
@@ -203,66 +209,73 @@ fun PourGame(
         val u = Units(::sp, ::dp)
         val topInset = WindowInsets.safeDrawing.getTop(density).toFloat()
 
-        style.backdrop()
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(Unit) {
-                // Without sensors (or in tests): drag sideways to tip the phone.
-                detectHorizontalDragGestures { _, dx ->
-                    loop.dragAngle = (loop.dragAngle + dx / size.width * 120f).coerceIn(-80f, 80f)
+        // The cards in front are glass over the whole game; the bar is glass over the backdrop.
+        GlassScene(
+            covered = hud.state.value != PourState.POURING,
+            behind = {
+                GlassScene({ style.backdrop() }) {
+                    Canvas(
+                        Modifier.fillMaxSize().pointerInput(Unit) {
+                            // Without sensors (or in tests): drag sideways to tip the phone.
+                            detectHorizontalDragGestures { _, dx ->
+                                loop.dragAngle = (loop.dragAngle + dx / size.width * 120f).coerceIn(-80f, 80f)
+                            }
+                        },
+                    ) {
+                        loop.tick.longValue // redraw every frame; nothing recomposes
+                        renderer.layout(size.width, size.height, topInset + HUD_HEIGHT * unit)
+                        renderer.draw(this, table)
+                    }
+
+                    Column(
+                        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        PlayBar(u, style, 1, level.name, onExit, onRestart = ::restart, onLevels = null, caption = "POUR · PROTOTYPE")
+                        val tenths = hud.tenths.intValue
+                        val fill = hud.inGlass.intValue * 100 / level.target
+                        val spilled = hud.spilled.intValue
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u.dp(40f))) {
+                            Stat("${tenths / 10}.${tenths % 10}", "s", u, style)
+                            Stat("$fill", "% full", u, style, if (fill > 100 + level.tolerance * 100 / level.target) CORAL else style.ink)
+                            Stat("$spilled", "spilt", u, style)
+                        }
+                        val over = hud.inGlass.intValue > level.target + level.tolerance
+                        val hint = when {
+                            hud.tooFlat.value -> "hold your phone upright"
+                            over -> "too full! tip a little back out"
+                            else -> level.hint
+                        }
+                        Label(hint, u.sp(34f), if (over || hud.tooFlat.value) CORAL else style.inkSoft, FontWeight.SemiBold)
+                    }
                 }
             },
         ) {
-            loop.tick.longValue // redraw every frame; nothing recomposes
-            renderer.layout(size.width, size.height, topInset + HUD_HEIGHT * unit)
-            renderer.draw(this, table)
-        }
-
-        Column(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            PlayBar(u, style, 1, level.name, onExit, onRestart = ::restart, onLevels = null, caption = "POUR · PROTOTYPE")
-            val tenths = hud.tenths.intValue
-            val fill = hud.inGlass.intValue * 100 / level.target
-            val spilled = hud.spilled.intValue
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u.dp(40f))) {
-                Stat("${tenths / 10}.${tenths % 10}", "s", u, style)
-                Stat("$fill", "% full", u, style, if (fill > 100 + level.tolerance * 100 / level.target) CORAL else style.ink)
-                Stat("$spilled", "spilt", u, style)
-            }
-            val over = hud.inGlass.intValue > level.target + level.tolerance
-            val hint = when {
-                hud.tooFlat.value -> "hold your phone upright"
-                over -> "too full! tip a little back out"
-                else -> level.hint
-            }
-            Label(hint, u.sp(34f), if (over || hud.tooFlat.value) CORAL else style.inkSoft, FontWeight.SemiBold)
-        }
-
-        when (hud.state.value) {
-            PourState.SOLVED -> {
-                hud.runs.intValue
-                val time = table.elapsed
-                val prev = store?.getFloat(bestKey)
-                val newBest = remember(hud.runs.intValue) {
-                    val better = prev == null || time < prev
-                    if (better) store?.putFloat(bestKey, time)
-                    better && prev != null
+            when (hud.state.value) {
+                PourState.SOLVED -> {
+                    hud.runs.intValue
+                    val time = table.elapsed
+                    val prev = store?.getFloat(bestKey)
+                    val newBest = remember(hud.runs.intValue) {
+                        val better = prev == null || time < prev
+                        if (better) store?.putFloat(bestKey, time)
+                        better && prev != null
+                    }
+                    val stars = table.stars()
+                    val allowed = (level.drops * PourTable.THREE_STAR_SPILL).toInt()
+                    CompleteCard(
+                        u, style, "FILLED!", time, store?.getFloat(bestKey), newBest,
+                        stars = stars,
+                        goal = if (stars == 3) "Barely a drop spilt!" else "3 ★: spill $allowed drops or fewer",
+                        note = "Spilt ${table.spilled} ${if (table.spilled == 1) "drop" else "drops"}",
+                        nextLabel = "AGAIN",
+                        onRetry = ::restart,
+                        onNext = ::restart,
+                    )
                 }
-                val stars = table.stars()
-                val allowed = (level.drops * PourTable.THREE_STAR_SPILL).toInt()
-                CompleteCard(
-                    u, style, "FILLED!", time, store?.getFloat(bestKey), newBest,
-                    stars = stars,
-                    goal = if (stars == 3) "Barely a drop spilt!" else "3 ★: spill $allowed drops or fewer",
-                    note = "Spilt ${table.spilled} ${if (table.spilled == 1) "drop" else "drops"}",
-                    nextLabel = "AGAIN",
-                    onRetry = ::restart,
-                    onNext = ::restart,
-                )
+                PourState.OUT -> OutCard(u, style, ::restart)
+                PourState.POURING -> {}
             }
-            PourState.OUT -> OutCard(u, style, ::restart)
-            PourState.POURING -> {}
         }
     }
 }
@@ -287,7 +300,7 @@ private fun OutCard(u: Units, style: AppStyle, onRetry: () -> Unit) {
             Spacer(Modifier.height(u.dp(18f)))
             Label("Too much spilt to reach the line.\nPour gently: tip just until it flows.", u.sp(38f), style.onPanelSoft, FontWeight.SemiBold)
             Spacer(Modifier.height(u.dp(40f)))
-            PillButton("TRY AGAIN", u, style, width = 560f, height = 140f, onClick = onRetry)
+            NoGlass { PillButton("TRY AGAIN", u, style, width = 560f, height = 140f, onClick = onRetry) }
         }
     }
 }

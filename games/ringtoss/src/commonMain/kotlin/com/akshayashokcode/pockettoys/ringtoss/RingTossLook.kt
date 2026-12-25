@@ -87,6 +87,7 @@ val RingTossStyle = AppStyle(
     onAccent = Color.White,
     chip = Color(0xD9FFFFFF),
     onChip = NAVY,
+    glass = Color(0x38FFFFFF),
     panel = CREAM,
     onPanel = NAVY,
     onPanelSoft = NAVY.copy(alpha = 0.6f),

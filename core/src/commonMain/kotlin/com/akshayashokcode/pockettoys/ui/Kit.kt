@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +56,11 @@ import com.akshayashokcode.pockettoys.Progress
 import com.akshayashokcode.pockettoys.Targets
 import com.akshayashokcode.pockettoys.Units
 import com.akshayashokcode.pockettoys.seconds
+import com.akshayashokcode.pockettoys.ui.glass.GlassButton
+import com.akshayashokcode.pockettoys.ui.glass.GlassScene
+import com.akshayashokcode.pockettoys.ui.glass.LocalGlass
+import com.akshayashokcode.pockettoys.ui.glass.NoGlass
+import com.akshayashokcode.pockettoys.ui.glass.glass
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -91,15 +98,27 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
         .clickable(source, indication = null, enabled = enabled, onClick = onClick)
 }
 
-/** A round icon button. */
+/** Light content on the buttons, so the glass under it should be dark. */
+private val AppStyle.darkGlass: Boolean get() = onChip.luminance() > 0.5f
+
+/** A round icon button: the style's [ToyButtons] if it has them, else glass inside a [GlassScene], a flat [background] elsewhere. */
 @Composable
 fun IconChip(glyph: Glyph, size: Dp, style: AppStyle, tint: Color = style.onChip, background: Color = style.chip, onClick: () -> Unit) {
-    Box(Modifier.size(size).pressable(onClick = onClick).background(background, CircleShape)) {
+    val solid = style.buttons?.small
+    if (solid != null) {
+        ToyButton(solid, null, size, size, label = glyph.spoken, onClick = onClick) {
+            Canvas(Modifier.fillMaxSize()) { drawCutGlyph(glyph, solid) }
+        }
+    } else if (LocalGlass.current != null) {
+        GlassButton(glyph.spoken, null, style.glass, Modifier.size(size), dark = style.darkGlass, onClick = onClick) {
+            Canvas(Modifier.fillMaxSize()) { drawGlyph(glyph, tint) }
+        }
+    } else Box(Modifier.size(size).pressable(onClick = onClick).background(background, CircleShape)) {
         Canvas(Modifier.fillMaxSize()) { drawGlyph(glyph, tint) }
     }
 }
 
-/** A big pill button: primary ones in the accent colour. An optional [caption] sits under the label. */
+/** A big pill button, the style's [ToyButtons] or glass inside a [GlassScene]: primary ones in the accent colour. An optional [caption] sits under the label. */
 @Composable
 fun PillButton(
     label: String,
@@ -111,20 +130,33 @@ fun PillButton(
     caption: String = "",
     onClick: () -> Unit,
 ) {
+    val solid = style.buttons?.let { if (primary) it.main else it.small }
     val bg = if (primary) style.accent else style.chip
-    val fg = if (primary) style.onAccent else style.onChip
-    Box(
+    val fg = solid?.ink ?: if (primary) style.onAccent else style.onChip
+    val text = @Composable {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Light text needs a little help over glass.
+            val lift = solid?.cut ?: if (LocalGlass.current != null && fg.luminance() > 0.5f) Color(0x66000000) else null
+            Label(label, u.sp(height * 0.34f), fg, FontWeight.Black, shadow = lift)
+            if (caption.isNotEmpty()) Label(caption, u.sp(height * 0.18f), fg.copy(alpha = 0.8f), FontWeight.SemiBold)
+        }
+    }
+    if (solid != null) {
+        ToyButton(solid, null, u.dp(width), u.dp(height), onClick = onClick) { text() }
+    } else if (LocalGlass.current != null) {
+        GlassButton(
+            if (caption.isEmpty()) label else "$label, $caption", null,
+            if (primary) style.accent.copy(alpha = style.accentGlass) else style.glass,
+            Modifier.size(u.dp(width), u.dp(height)),
+            accent = primary, dark = fg.luminance() > 0.5f, onClick = onClick,
+        ) { text() }
+    } else Box(
         Modifier.size(u.dp(width), u.dp(height)).pressable(onClick = onClick)
             .background(Color(0x33000000), RoundedCornerShape(u.dp(height / 2f)))
             .padding(bottom = u.dp(8f))
             .background(bg, RoundedCornerShape(u.dp(height / 2f))),
         contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Label(label, u.sp(height * 0.34f), fg, FontWeight.Black)
-            if (caption.isNotEmpty()) Label(caption, u.sp(height * 0.18f), fg.copy(alpha = 0.8f), FontWeight.SemiBold)
-        }
-    }
+    ) { text() }
 }
 
 // ── In-game bar ──────────────────────────────────────────────────────────────
@@ -180,7 +212,8 @@ fun Pips(done: Int, total: Int, u: Units, color: Color, empty: Color) {
 /**
  * The card when a level is done: stars, the time, a new best, then the next step.
  * [goal] says what earns another star; [note] is a line of news under it (an unlock, the
- * streak, the end of the levels). Confetti falls behind it.
+ * streak, the end of the levels). Confetti falls behind it. The
+ * card is solid, not glass: there is little behind it to see, and plenty on it to read.
  */
 @Composable
 fun CompleteCard(
@@ -209,7 +242,7 @@ fun CompleteCard(
                 .padding(horizontal = u.dp(56f), vertical = u.dp(56f)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Label(headline, u.sp(60f), style.accent, FontWeight.Black)
+            Label(headline, u.sp(60f), style.onPanel, FontWeight.Black)
             Spacer(Modifier.height(u.dp(20f)))
             StarRow(stars, u, 130f, style.star, style.onPanelSoft.copy(alpha = 0.22f), animate = true)
             Spacer(Modifier.height(u.dp(14f)))
@@ -231,9 +264,11 @@ fun CompleteCard(
                 Label(note, u.sp(40f), style.onPanel, FontWeight.ExtraBold)
             }
             Spacer(Modifier.height(u.dp(40f)))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u.dp(28f))) {
-                IconChip(Glyph.RESTART, u.dp(140f), style, background = style.onPanelSoft.copy(alpha = 0.18f), tint = style.onPanel, onClick = onRetry)
-                PillButton(nextLabel, u, style, width = 460f, height = 140f, onClick = onNext)
+            NoGlass {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u.dp(28f))) {
+                    IconChip(Glyph.RESTART, u.dp(140f), style, background = style.onPanelSoft.copy(alpha = 0.18f), tint = style.onPanel, onClick = onRetry)
+                    PillButton(nextLabel, u, style, width = 460f, height = 140f, onClick = onNext)
+                }
             }
         }
     }
@@ -337,9 +372,10 @@ fun LevelGrid(
 ) {
     progress.version.intValue
     val starsWon = names.indices.sumOf { targets[it].stars(progress.best(it)) }
-    Box(Modifier.fillMaxSize()) {
+    GlassScene({
         style.backdrop()
         Box(Modifier.fillMaxSize().background(style.scrim.copy(alpha = 0.35f)))
+    }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = u.dp(36f), vertical = u.dp(12f)),
@@ -407,8 +443,7 @@ class HowToPage(val title: String, val body: String, val art: @Composable (Modif
 fun HowTo(u: Units, style: AppStyle, pages: List<HowToPage>, page: Int, onNext: () -> Unit, onSkip: () -> Unit) {
     val p = pages[page]
     val last = page == pages.lastIndex
-    Box(Modifier.fillMaxSize()) {
-        style.backdrop()
+    GlassScene({ style.backdrop() }) {
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = u.dp(60f)),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -481,8 +516,7 @@ fun TitleScreen(
 ) {
     val rise = remember { Animatable(0f) }
     LaunchedEffect(Unit) { rise.animateTo(1f, tween(700)) }
-    Box(Modifier.fillMaxSize()) {
-        style.backdrop()
+    GlassScene({ style.backdrop() }) {
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -527,8 +561,9 @@ fun TitleScreen(
 /** A star and a number, in a chip: the stars earned so far. */
 @Composable
 fun StarCount(stars: Int, u: Units, style: AppStyle) {
+    // Not a button, so it is always our own glass: the system's would react to touches.
     Row(
-        Modifier.height(u.dp(100f)).background(style.chip, RoundedCornerShape(u.dp(50f))).padding(horizontal = u.dp(26f)),
+        Modifier.height(u.dp(100f)).glass(null, if (LocalGlass.current == null || style.buttons != null) style.chip else style.glass).padding(horizontal = u.dp(26f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(u.dp(56f))) { drawGlyph(Glyph.STAR, style.star) }
@@ -549,18 +584,14 @@ private fun MenuTile(
     streak: Int = 0,
     onClick: () -> Unit,
 ) {
-    Box {
-        Column(
-            Modifier.size(u.dp(220f), u.dp(200f)).pressable(onClick = onClick)
-                .background(Color(0x33000000), RoundedCornerShape(u.dp(48f)))
-                .padding(bottom = u.dp(8f))
-                .background(style.chip, RoundedCornerShape(u.dp(48f))),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Canvas(Modifier.size(u.dp(80f))) { drawGlyph(glyph, style.onChip) }
-            Label(label, u.sp(32f), style.onChip, FontWeight.Black)
-            if (caption.isNotEmpty()) Label(caption, u.sp(24f), style.onChip.copy(alpha = 0.7f), FontWeight.Bold)
+    val spoken = listOf(label, caption, if (streak > 0) "streak $streak" else "", if (badge) "new" else "").filter { it.isNotEmpty() }.joinToString(", ")
+    val solid = style.buttons?.small
+    val ink = solid?.ink ?: style.onChip
+    val content: @Composable BoxScope.() -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(Modifier.size(u.dp(80f))) { if (solid != null) drawCutGlyph(glyph, solid) else drawGlyph(glyph, ink) }
+            Label(label, u.sp(32f), ink, FontWeight.Black, shadow = solid?.cut)
+            if (caption.isNotEmpty()) Label(caption, u.sp(24f), ink.copy(alpha = if (solid != null) 0.85f else 0.7f), FontWeight.Bold)
         }
         if (streak > 0) {
             Row(
@@ -571,9 +602,14 @@ private fun MenuTile(
                 Label("$streak", u.sp(28f), STREAK, FontWeight.Black)
             }
         }
-        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(u.dp(14f)).size(u.dp(30f)).background(style.accent, CircleShape))
+        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(u.dp(14f)).size(u.dp(30f)).background(if (solid != null) BADGE else style.accent, CircleShape))
     }
+    if (solid != null) ToyButton(solid, u.dp(48f), u.dp(220f), u.dp(200f), label = spoken, onClick = onClick, content = content)
+    else GlassButton(spoken, u.dp(48f), style.glass, Modifier.size(u.dp(220f), u.dp(200f)), dark = style.darkGlass, onClick = onClick, content = content)
 }
+
+/** Something new, on a wooden button, where the accent colour would be lost. */
+private val BADGE = Color(0xFFE5432F)
 
 /** Flame orange: the streak. */
 val STREAK = Color(0xFFFF7A2F)
