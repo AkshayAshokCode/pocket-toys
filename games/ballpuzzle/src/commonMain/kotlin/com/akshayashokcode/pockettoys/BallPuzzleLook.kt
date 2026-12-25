@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.akshayashokcode.pockettoys.board.BoardTheme
 import com.akshayashokcode.pockettoys.ui.AppStyle
+import com.akshayashokcode.pockettoys.ui.ToyButtons
+import com.akshayashokcode.pockettoys.ui.ToyMaterial
 import com.akshayashokcode.pockettoys.Unlock
 import com.akshayashokcode.pockettoys.UnlockSet
 import com.akshayashokcode.pockettoys.ui.HowToPage
@@ -65,9 +67,6 @@ private val GRAIN = FloatArray(4 * 90).also { g ->
     }
 }
 
-private const val PLANKS = 11
-private val PLANK_SHADES = floatArrayOf(0.05f, -0.10f, 0.12f, -0.04f, 0.08f, -0.14f, 0.02f)
-
 /** A warm wooden desk under a lamp: planks, grain, and light pooling in the middle. */
 @Composable
 fun DeskBackdrop() {
@@ -75,12 +74,6 @@ fun DeskBackdrop() {
         val w = size.width
         val h = size.height
         drawRect(Brush.verticalGradient(listOf(Color(0xFF8A5A36), Color(0xFF6E4427), Color(0xFF5A361F))))
-        // Planks, each its own shade: something for the glass to bend.
-        val plank = h / PLANKS
-        for (k in 0 until PLANKS) {
-            val shade = PLANK_SHADES[k % PLANK_SHADES.size]
-            drawRect(if (shade < 0f) Color.Black.copy(alpha = -shade) else Color(0xFFFFD9A0).copy(alpha = shade), Offset(0f, plank * k), Size(w, plank))
-        }
         // Grain: long gentle waves running across the planks.
         for (i in 0 until 90) {
             val y0 = GRAIN[4 * i] * h
@@ -95,16 +88,36 @@ fun DeskBackdrop() {
             drawPath(path, Color(0xFF2A160A).copy(alpha = GRAIN[4 * i + 3]), style = Stroke(GRAIN[4 * i + 2]))
         }
         // Plank seams.
-        for (k in 1 until PLANKS) {
-            val y = plank * k
-            drawRect(Color(0xAA1C0D05), Offset(0f, y - 3f), Size(w, 6f))
-            drawRect(Color(0x44FFE2B8), Offset(0f, y + 3f), Size(w, 3f))
+        for (k in 1..4) {
+            val y = h * k / 5f
+            drawRect(Color(0x55241208), Offset(0f, y - 2f), Size(w, 4f))
+            drawRect(Color(0x22FFE2B8), Offset(0f, y + 2f), Size(w, 2f))
         }
         // Lamp light and a dark vignette at the edges.
         drawRect(Brush.radialGradient(listOf(Color(0x40FFE0A8), Color(0x00FFE0A8)), Offset(w * 0.5f, h * 0.45f), h * 0.55f))
         drawRect(Brush.radialGradient(listOf(Color(0x00000000), Color(0x99000000)), Offset(w * 0.5f, h * 0.5f), h * 0.75f))
     }
 }
+
+/** Carved wood: pale maple for PLAY, walnut for the rest. */
+val WoodButtons = ToyButtons(
+    main = ToyMaterial(
+        listOf(Color(0xFFF3CB8B), Color(0xFFE2AC62), Color(0xFFCB8E45)), side = Color(0xFF7C4A1F),
+        ink = Color(0xFF3B1F0C), cut = Color(0x80FFF0D0), finish = ToyMaterial.Finish.WOOD,
+    ),
+    small = ToyMaterial(
+        listOf(Color(0xFFA86B3C), Color(0xFF8D552C), Color(0xFF74421F)), side = Color(0xFF3A1D0B),
+        ink = CREAM, cut = Color(0x80200E04), finish = ToyMaterial.Finish.WOOD,
+    ),
+)
+
+private val BRASS = ToyMaterial(
+    listOf(Color(0xFFFBE7A6), Color(0xFFE6BD57), Color(0xFFC8952F), Color(0xFFDDB04A)), side = Color(0xFF74500F),
+    ink = Color(0xFF3B2505), cut = Color(0x99FFF6D0), finish = ToyMaterial.Finish.METAL,
+)
+
+/** Polished brass, engraved. */
+val BrassButtons = ToyButtons(main = BRASS, small = BRASS)
 
 /** Ball Puzzle's colours outside the board. */
 val BallPuzzleStyle = AppStyle(
@@ -114,8 +127,8 @@ val BallPuzzleStyle = AppStyle(
     onAccent = BROWN,
     chip = Color(0x55000000),
     onChip = CREAM,
-    glass = Color(0x2B1A0A02),
-    accentGlass = 0.7f,
+    glass = Color(0x401A0A02),
+    buttons = WoodButtons,
     panel = Color(0xFFFFF6E5),
     onPanel = BROWN,
     onPanelSoft = BROWN.copy(alpha = 0.6f),

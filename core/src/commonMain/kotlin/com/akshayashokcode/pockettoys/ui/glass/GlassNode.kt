@@ -40,9 +40,6 @@ import kotlin.math.sqrt
 /** Blur behind a button: just enough to calm what's under an icon. */
 private val BUTTON_BLUR = 2.dp
 
-/** Blur behind a card: enough to read text over a moving toy. */
-val CARD_BLUR = 8.dp
-
 /**
  * Makes this a piece of glass over the back of the [GlassScene] it's in. [radius] is the
  * corners', null for fully round ends; [tint]'s alpha is how much of the background it hides.

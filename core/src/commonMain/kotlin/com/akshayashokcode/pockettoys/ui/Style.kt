@@ -22,6 +22,8 @@ class AppStyle(
     val glass: Color,
     /** How much of the background a primary glass button hides. */
     val accentGlass: Float = 0.6f,
+    /** Solid wood or metal buttons in place of glass; null for glass. */
+    val buttons: ToyButtons? = null,
     /** Cards and sheets (level complete, how to play). */
     val panel: Color,
     val onPanel: Color,

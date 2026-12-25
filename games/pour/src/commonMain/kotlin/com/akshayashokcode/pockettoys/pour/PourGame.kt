@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +53,6 @@ import com.akshayashokcode.pockettoys.ui.CompleteCard
 import com.akshayashokcode.pockettoys.ui.Label
 import com.akshayashokcode.pockettoys.ui.PillButton
 import com.akshayashokcode.pockettoys.ui.PlayBar
-import com.akshayashokcode.pockettoys.ui.cardGlass
 import com.akshayashokcode.pockettoys.ui.glass.NoGlass
 import kotlin.math.PI
 import kotlin.math.cos
@@ -293,7 +293,7 @@ private fun Stat(value: String, unit: String, u: Units, style: AppStyle, color: 
 private fun OutCard(u: Units, style: AppStyle, onRetry: () -> Unit) {
     Box(Modifier.fillMaxSize().background(style.scrim).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(u.dp(820f)).cardGlass(u, style).padding(u.dp(56f)),
+            Modifier.width(u.dp(820f)).background(style.panel, RoundedCornerShape(u.dp(56f))).padding(u.dp(56f)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Label("NOT ENOUGH LEFT", u.sp(58f), style.accent, FontWeight.Black)

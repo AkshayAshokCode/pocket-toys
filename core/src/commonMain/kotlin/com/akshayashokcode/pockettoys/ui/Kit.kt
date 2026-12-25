@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +56,6 @@ import com.akshayashokcode.pockettoys.Progress
 import com.akshayashokcode.pockettoys.Targets
 import com.akshayashokcode.pockettoys.Units
 import com.akshayashokcode.pockettoys.seconds
-import com.akshayashokcode.pockettoys.ui.glass.CARD_BLUR
 import com.akshayashokcode.pockettoys.ui.glass.GlassButton
 import com.akshayashokcode.pockettoys.ui.glass.GlassScene
 import com.akshayashokcode.pockettoys.ui.glass.LocalGlass
@@ -101,10 +101,15 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
 /** Light content on the buttons, so the glass under it should be dark. */
 private val AppStyle.darkGlass: Boolean get() = onChip.luminance() > 0.5f
 
-/** A round icon button: glass inside a [GlassScene], a flat [background] elsewhere. */
+/** A round icon button: the style's [ToyButtons] if it has them, else glass inside a [GlassScene], a flat [background] elsewhere. */
 @Composable
 fun IconChip(glyph: Glyph, size: Dp, style: AppStyle, tint: Color = style.onChip, background: Color = style.chip, onClick: () -> Unit) {
-    if (LocalGlass.current != null) {
+    val solid = style.buttons?.small
+    if (solid != null) {
+        ToyButton(solid, null, size, size, label = glyph.spoken, onClick = onClick) {
+            Canvas(Modifier.fillMaxSize()) { drawCutGlyph(glyph, solid) }
+        }
+    } else if (LocalGlass.current != null) {
         GlassButton(glyph.spoken, null, style.glass, Modifier.size(size), dark = style.darkGlass, onClick = onClick) {
             Canvas(Modifier.fillMaxSize()) { drawGlyph(glyph, tint) }
         }
@@ -113,7 +118,7 @@ fun IconChip(glyph: Glyph, size: Dp, style: AppStyle, tint: Color = style.onChip
     }
 }
 
-/** A big pill button, glass inside a [GlassScene]: primary ones in the accent colour. An optional [caption] sits under the label. */
+/** A big pill button, the style's [ToyButtons] or glass inside a [GlassScene]: primary ones in the accent colour. An optional [caption] sits under the label. */
 @Composable
 fun PillButton(
     label: String,
@@ -125,17 +130,20 @@ fun PillButton(
     caption: String = "",
     onClick: () -> Unit,
 ) {
+    val solid = style.buttons?.let { if (primary) it.main else it.small }
     val bg = if (primary) style.accent else style.chip
-    val fg = if (primary) style.onAccent else style.onChip
+    val fg = solid?.ink ?: if (primary) style.onAccent else style.onChip
     val text = @Composable {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // Light text needs a little help over glass.
-            val lift = if (LocalGlass.current != null && fg.luminance() > 0.5f) Color(0x66000000) else null
+            val lift = solid?.cut ?: if (LocalGlass.current != null && fg.luminance() > 0.5f) Color(0x66000000) else null
             Label(label, u.sp(height * 0.34f), fg, FontWeight.Black, shadow = lift)
             if (caption.isNotEmpty()) Label(caption, u.sp(height * 0.18f), fg.copy(alpha = 0.8f), FontWeight.SemiBold)
         }
     }
-    if (LocalGlass.current != null) {
+    if (solid != null) {
+        ToyButton(solid, null, u.dp(width), u.dp(height), onClick = onClick) { text() }
+    } else if (LocalGlass.current != null) {
         GlassButton(
             if (caption.isEmpty()) label else "$label, $caption", null,
             if (primary) style.accent.copy(alpha = style.accentGlass) else style.glass,
@@ -204,8 +212,8 @@ fun Pips(done: Int, total: Int, u: Units, color: Color, empty: Color) {
 /**
  * The card when a level is done: stars, the time, a new best, then the next step.
  * [goal] says what earns another star; [note] is a line of news under it (an unlock, the
- * streak, the end of the levels). Confetti falls behind it. In front of a [GlassScene] the
- * card is frosted glass; its own buttons stay solid, so they stand out from it.
+ * streak, the end of the levels). Confetti falls behind it. The
+ * card is solid, not glass: there is little behind it to see, and plenty on it to read.
  */
 @Composable
 fun CompleteCard(
@@ -230,7 +238,7 @@ fun CompleteCard(
         Column(
             Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - 0.6f) / 0.4f).coerceIn(0f, 1f) }
                 .width(u.dp(860f))
-                .cardGlass(u, style)
+                .background(style.panel, RoundedCornerShape(u.dp(56f)))
                 .padding(horizontal = u.dp(56f), vertical = u.dp(56f)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -264,13 +272,6 @@ fun CompleteCard(
             }
         }
     }
-}
-
-/** A card over the game: frosted glass in a [GlassScene], else the solid panel. */
-@Composable
-fun Modifier.cardGlass(u: Units, style: AppStyle): Modifier {
-    val solid = LocalGlass.current == null
-    return glass(u.dp(56f), if (solid) style.panel else style.panel.copy(alpha = 0.6f), CARD_BLUR)
 }
 
 /** Three stars, [count] of them lit. With [animate] the lit ones pop in one after another. */
@@ -562,7 +563,7 @@ fun TitleScreen(
 fun StarCount(stars: Int, u: Units, style: AppStyle) {
     // Not a button, so it is always our own glass: the system's would react to touches.
     Row(
-        Modifier.height(u.dp(100f)).glass(null, if (LocalGlass.current == null) style.chip else style.glass).padding(horizontal = u.dp(26f)),
+        Modifier.height(u.dp(100f)).glass(null, if (LocalGlass.current == null || style.buttons != null) style.chip else style.glass).padding(horizontal = u.dp(26f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(u.dp(56f))) { drawGlyph(Glyph.STAR, style.star) }
@@ -584,11 +585,13 @@ private fun MenuTile(
     onClick: () -> Unit,
 ) {
     val spoken = listOf(label, caption, if (streak > 0) "streak $streak" else "", if (badge) "new" else "").filter { it.isNotEmpty() }.joinToString(", ")
-    GlassButton(spoken, u.dp(48f), style.glass, Modifier.size(u.dp(220f), u.dp(200f)), dark = style.darkGlass, onClick = onClick) {
+    val solid = style.buttons?.small
+    val ink = solid?.ink ?: style.onChip
+    val content: @Composable BoxScope.() -> Unit = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Canvas(Modifier.size(u.dp(80f))) { drawGlyph(glyph, style.onChip) }
-            Label(label, u.sp(32f), style.onChip, FontWeight.Black)
-            if (caption.isNotEmpty()) Label(caption, u.sp(24f), style.onChip.copy(alpha = 0.7f), FontWeight.Bold)
+            Canvas(Modifier.size(u.dp(80f))) { if (solid != null) drawCutGlyph(glyph, solid) else drawGlyph(glyph, ink) }
+            Label(label, u.sp(32f), ink, FontWeight.Black, shadow = solid?.cut)
+            if (caption.isNotEmpty()) Label(caption, u.sp(24f), ink.copy(alpha = if (solid != null) 0.85f else 0.7f), FontWeight.Bold)
         }
         if (streak > 0) {
             Row(
@@ -599,9 +602,14 @@ private fun MenuTile(
                 Label("$streak", u.sp(28f), STREAK, FontWeight.Black)
             }
         }
-        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(u.dp(14f)).size(u.dp(30f)).background(style.accent, CircleShape))
+        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(u.dp(14f)).size(u.dp(30f)).background(if (solid != null) BADGE else style.accent, CircleShape))
     }
+    if (solid != null) ToyButton(solid, u.dp(48f), u.dp(220f), u.dp(200f), label = spoken, onClick = onClick, content = content)
+    else GlassButton(spoken, u.dp(48f), style.glass, Modifier.size(u.dp(220f), u.dp(200f)), dark = style.darkGlass, onClick = onClick, content = content)
 }
+
+/** Something new, on a wood or brass button, where the accent colour would be lost. */
+private val BADGE = Color(0xFFE5432F)
 
 /** Flame orange: the streak. */
 val STREAK = Color(0xFFFF7A2F)
