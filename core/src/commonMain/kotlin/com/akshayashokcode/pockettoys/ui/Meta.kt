@@ -36,6 +36,7 @@ import com.akshayashokcode.pockettoys.Targets
 import com.akshayashokcode.pockettoys.UnlockSet
 import com.akshayashokcode.pockettoys.Units
 import com.akshayashokcode.pockettoys.seconds
+import com.akshayashokcode.pockettoys.ui.glass.GlassScene
 
 /** A screen's header: close on the left, a title and a line under it in the middle. */
 @Composable
@@ -81,9 +82,10 @@ fun DailyScreen(
     }
     val today = record.today
     val best = record.best(today)
-    Box(Modifier.fillMaxSize()) {
+    GlassScene({
         style.backdrop()
         Box(Modifier.fillMaxSize().background(style.scrim.copy(alpha = 0.35f)))
+    }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
             Header(u, style, "DAILY PUZZLE", { Label("#$number", u.sp(34f), style.inkSoft, FontWeight.Bold) }, onClose)
             Spacer(Modifier.weight(0.5f))
@@ -178,9 +180,10 @@ fun CollectionScreen(
 ) {
     collection.version.intValue
     LaunchedEffect(stars) { if (collection.seenStars < stars) collection.seenStars = stars }
-    Box(Modifier.fillMaxSize()) {
+    GlassScene({
         style.backdrop()
         Box(Modifier.fillMaxSize().background(style.scrim.copy(alpha = 0.35f)))
+    }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
             Header(u, style, "COLLECTION", {
                 Row(verticalAlignment = Alignment.CenterVertically) {

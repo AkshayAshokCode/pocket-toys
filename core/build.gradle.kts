@@ -23,6 +23,16 @@ kotlin {
         }
     }
 
+    // iOS and desktop both draw with Skia, so they share how the glass shader runs (skikoMain).
+    applyDefaultHierarchyTemplate {
+        common {
+            group("skiko") {
+                withJvm()
+                group("ios") { withIos() }
+            }
+        }
+    }
+
     sourceSets {
         commonMain.dependencies {
             api(libs.compose.runtime)

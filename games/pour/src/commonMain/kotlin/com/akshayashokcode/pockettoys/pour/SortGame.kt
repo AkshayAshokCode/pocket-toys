@@ -34,6 +34,7 @@ import com.akshayashokcode.pockettoys.engine.pour.SortTable
 import com.akshayashokcode.pockettoys.platform.HapticKind
 import com.akshayashokcode.pockettoys.platform.PlatformServices
 import com.akshayashokcode.pockettoys.platform.SensorSample
+import com.akshayashokcode.pockettoys.ui.glass.GlassScene
 import com.akshayashokcode.pockettoys.ui.AppStyle
 import com.akshayashokcode.pockettoys.ui.CompleteCard
 import com.akshayashokcode.pockettoys.ui.Label
@@ -130,70 +131,77 @@ fun SortGame(
         val u = Units(::sp, ::dp)
         val topInset = WindowInsets.safeDrawing.getTop(density).toFloat()
 
-        style.backdrop()
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(Unit) {
-                awaitPointerEventScope {
-                    var down = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val c = event.changes.firstOrNull() ?: continue
-                        val x = renderer.toDesignX(c.position.x)
-                        val y = renderer.toDesignY(c.position.y)
-                        when {
-                            c.pressed && !down -> { down = true; table.press(x, y) }
-                            c.pressed && down -> table.drag(x)
-                            !c.pressed && down -> { down = false; table.release() }
+        // The cards in front are glass over the whole game; the bar is glass over the backdrop.
+        GlassScene(
+            covered = hud.solved.value,
+            behind = {
+                GlassScene({ style.backdrop() }) {
+                    Canvas(
+                        Modifier.fillMaxSize().pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                var down = false
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val c = event.changes.firstOrNull() ?: continue
+                                    val x = renderer.toDesignX(c.position.x)
+                                    val y = renderer.toDesignY(c.position.y)
+                                    when {
+                                        c.pressed && !down -> { down = true; table.press(x, y) }
+                                        c.pressed && down -> table.drag(x)
+                                        !c.pressed && down -> { down = false; table.release() }
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        loop.tick.longValue
+                        renderer.layout(size.width, size.height, topInset + 300f * unit)
+                        renderer.draw(this, table)
+                    }
+
+                    Column(
+                        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        PlayBar(u, style, 1, level.name, onExit, onRestart = ::restart, onLevels = null, caption = "POUR & SORT · PROTOTYPE")
+                        val tenths = hud.tenths.intValue
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u.dp(40f))) {
+                            SortStat("${tenths / 10}.${tenths % 10}", "s", u, style)
+                            SortStat("${hud.pours.intValue}", "pours", u, style)
+                            SortStat("${hud.spilled.intValue}", "spilt", u, style)
                         }
+                        val hint = when (hud.hold.value) {
+                            Hold.NONE if hud.popped.value -> "a lid only fits a tube of one colour"
+                            Hold.NONE if hud.ready.value -> "sorted! tap it to put the lid on"
+                            Hold.NONE -> level.hint
+                            Hold.CARRY -> "drop it on another tube"
+                            Hold.POUR -> "tilt to pour. stop at the colour line. tap when done"
+                            Hold.HOME -> ""
+                        }
+                        Label(hint, u.sp(34f), style.inkSoft, FontWeight.SemiBold)
                     }
                 }
             },
         ) {
-            loop.tick.longValue
-            renderer.layout(size.width, size.height, topInset + 300f * unit)
-            renderer.draw(this, table)
-        }
-
-        Column(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            PlayBar(u, style, 1, level.name, onExit, onRestart = ::restart, onLevels = null, caption = "POUR & SORT · PROTOTYPE")
-            val tenths = hud.tenths.intValue
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u.dp(40f))) {
-                SortStat("${tenths / 10}.${tenths % 10}", "s", u, style)
-                SortStat("${hud.pours.intValue}", "pours", u, style)
-                SortStat("${hud.spilled.intValue}", "spilt", u, style)
+            if (hud.solved.value) {
+                hud.runs.intValue
+                val time = table.elapsed
+                val prev = store?.getFloat(bestKey)
+                val newBest = remember(hud.runs.intValue) {
+                    val better = prev == null || time < prev
+                    if (better) store?.putFloat(bestKey, time)
+                    better && prev != null
+                }
+                CompleteCard(
+                    u, style, "SORTED!", time, store?.getFloat(bestKey), newBest,
+                    stars = table.stars(),
+                    goal = "3 ★: ${table.par()} pours, almost nothing spilt, no lid popped",
+                    note = "${table.pours} pours · spilt ${table.spilled} · ${table.pops} popped",
+                    nextLabel = "AGAIN",
+                    onRetry = ::restart,
+                    onNext = ::restart,
+                )
             }
-            val hint = when (hud.hold.value) {
-                Hold.NONE if hud.popped.value -> "a lid only fits a tube of one colour"
-                Hold.NONE if hud.ready.value -> "sorted! tap it to put the lid on"
-                Hold.NONE -> level.hint
-                Hold.CARRY -> "drop it on another tube"
-                Hold.POUR -> "tilt to pour. stop at the colour line. tap when done"
-                Hold.HOME -> ""
-            }
-            Label(hint, u.sp(34f), style.inkSoft, FontWeight.SemiBold)
-        }
-
-        if (hud.solved.value) {
-            hud.runs.intValue
-            val time = table.elapsed
-            val prev = store?.getFloat(bestKey)
-            val newBest = remember(hud.runs.intValue) {
-                val better = prev == null || time < prev
-                if (better) store?.putFloat(bestKey, time)
-                better && prev != null
-            }
-            CompleteCard(
-                u, style, "SORTED!", time, store?.getFloat(bestKey), newBest,
-                stars = table.stars(),
-                goal = "3 ★: ${table.par()} pours, almost nothing spilt, no lid popped",
-                note = "${table.pours} pours · spilt ${table.spilled} · ${table.pops} popped",
-                nextLabel = "AGAIN",
-                onRetry = ::restart,
-                onNext = ::restart,
-            )
         }
     }
 }

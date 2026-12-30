@@ -4,7 +4,7 @@ import Shared
 
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        MainViewControllerKt.MainViewController(makeGlass: liquidGlass())
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}

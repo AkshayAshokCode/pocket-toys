@@ -4,7 +4,7 @@ import RingToss
 
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        RingTossViewControllerKt.RingTossViewController()
+        RingTossViewControllerKt.RingTossViewController(makeGlass: liquidGlass())
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
