@@ -9,7 +9,9 @@ import androidx.compose.ui.unit.Density
 import com.akshayashokcode.pockettoys.board.RenderLayers
 import com.akshayashokcode.pockettoys.engine.Depth
 import com.akshayashokcode.pockettoys.engine.HoleSpec
+import com.akshayashokcode.pockettoys.engine.BallTargets
 import com.akshayashokcode.pockettoys.engine.Level
+import com.akshayashokcode.pockettoys.engine.Trap
 import com.akshayashokcode.pockettoys.engine.ringtoss.Peg
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingLevel
 import com.akshayashokcode.pockettoys.platform.KeyValueStore
@@ -31,7 +33,8 @@ class PlayThroughTest {
     private class MapStore : KeyValueStore {
         val map = HashMap<String, Float>()
         override fun getFloat(key: String) = map[key]
-        override fun putFloat(key: String, value: Float) { map[key] = value }
+        var puts = 0
+        override fun putFloat(key: String, value: Float) { map[key] = value; puts++ }
     }
 
     /** The phone, held as the test says. Degrees right. */
@@ -107,6 +110,77 @@ class PlayThroughTest {
     }
 
     @Test
+    fun aFallCostsTheThirdStarUntilARestart() {
+        val store = MapStore()
+        val hand = Hand(upright = false)
+        // Tip left and the ball falls in the hole; right, it passes the flag and reaches the dimple.
+        val level = Level(
+            "Edge", listOf(HoleSpec(700f, 480f, Depth.DEEP)), traps = listOf(Trap(200f, 480f)),
+            starts = floatArrayOf(400f, 480f), checkpoints = floatArrayOf(520f, 480f),
+        )
+        val levels = List(3) { level }
+        val phone = Phone { BallPuzzleGame(PlatformServices(tilt = hand, store = store), null, RenderLayers(), BackHandlers(), levels = levels, progressPrefix = "t.", showPerf = false) }
+        val targets = BallTargets.of(level)
+        fun stars() = Progress(store, 3, prefix = "t.").stars(0, targets)
+        fun solve() {
+            hand.degrees = 2f
+            val before = store.puts
+            phone.run(20f) { store.puts != before }
+            assertTrue(store.puts != before, "not solved")
+            phone.run(1.5f)
+        }
+        phone.run(0.3f)
+        hand.degrees = -3f
+        phone.run(2f)
+        hand.degrees = 0f
+        phone.run(1f)
+        phone.shot("play-fell")
+        solve()
+        phone.shot("play-fell-solved")
+        assertTrue(store.map.getValue("t.best.0") <= targets.three, "quick enough for three: ${store.map["t.best.0"]} s")
+        assertEquals(2, stars())
+        // RESTART on the card: a clean run.
+        hand.degrees = 0f
+        phone.tap(RETRY)
+        solve()
+        phone.shot("play-clean-solved")
+        assertEquals(3, stars())
+        // Falling after that takes nothing away.
+        hand.degrees = -3f
+        phone.tap(RETRY)
+        phone.run(2f)
+        solve()
+        phone.shot("play-fell-later")
+        assertEquals(3, stars())
+    }
+
+    @Test
+    fun aFallAfterAFlagCostsTheThirdStarToo() {
+        val store = MapStore()
+        val hand = Hand(upright = false)
+        // Right past the flag first, then left into the hole: the ball comes back to the flag.
+        val level = Level(
+            "Edge", listOf(HoleSpec(800f, 480f, Depth.DEEP)), traps = listOf(Trap(200f, 480f)),
+            starts = floatArrayOf(400f, 480f), checkpoints = floatArrayOf(480f, 480f),
+        )
+        val levels = List(3) { level }
+        val phone = Phone { BallPuzzleGame(PlatformServices(tilt = hand, store = store), null, RenderLayers(), BackHandlers(), levels = levels, progressPrefix = "t.", showPerf = false) }
+        phone.run(0.3f)
+        hand.degrees = 2f
+        phone.run(0.9f)
+        hand.degrees = -4f
+        phone.run(2.5f)
+        hand.degrees = 0f
+        phone.run(0.5f)
+        phone.shot("play-fell-after-flag")
+        hand.degrees = 2f
+        phone.run(20f) { "t.best.0" in store.map }
+        val targets = BallTargets.of(level)
+        assertTrue(store.map.getValue("t.best.0") <= targets.three, "quick enough for three: ${store.map["t.best.0"]} s")
+        assertEquals(2, Progress(store, 3, prefix = "t.").stars(0, targets))
+    }
+
+    @Test
     fun ringTossFromFirstTankToTheThird() {
         val store = MapStore()
         val hand = Hand(upright = true)
@@ -152,6 +226,7 @@ class PlayThroughTest {
         // Where things are on a 1080 x 1920 screen.
         val LEVELS = Offset(984f, 72f)
         val CLOSE = Offset(96f, 72f)
+        val RETRY = Offset(295f, 1220f)
         val NEXT = Offset(625f, 1240f)
         val LEFT = Offset(280f, 1700f)
         val RIGHT = Offset(800f, 1700f)

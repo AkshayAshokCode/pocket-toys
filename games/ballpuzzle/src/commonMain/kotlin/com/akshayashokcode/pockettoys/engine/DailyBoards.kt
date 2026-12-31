@@ -9,18 +9,19 @@ import kotlin.random.Random
 /** Star times for a level, from what's on it. A first guess; tune from real play. */
 object BallTargets {
     fun of(level: Level): Targets {
-        if (level.par > 0f) return Targets.around(level.par)
+        if (level.par > 0f) return Targets.around(level.par, level.canFall)
         val guide = level.guide
         if (guide != null) {
             // Hole mazes: the length of the path, taken carefully, and a little per hole passed.
             var len = 0f
             for (i in 0 until guide.size / 2 - 1) len += dist(guide[2 * i], guide[2 * i + 1], guide[2 * i + 2], guide[2 * i + 3])
-            return Targets.around(3f + len / 110f + level.traps.size * 0.1f)
+            return Targets.around(3f + len / 110f + level.traps.size * 0.1f, level.canFall)
         }
         val bumpers = level.posts.count { it.bumper }
         return Targets.around(
             4f + 3f * level.ballCount + 0.3f * level.walls.size + 0.25f * (level.posts.size - bumpers) +
                 0.6f * bumpers + 1.2f * level.traps.size + 4f * level.obstacles.kinds,
+            level.canFall,
         )
     }
 }

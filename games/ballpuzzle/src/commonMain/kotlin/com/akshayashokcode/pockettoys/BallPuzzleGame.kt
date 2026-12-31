@@ -82,6 +82,9 @@ private const val DESIGN_H = 1920f
 /** This many setbacks on an unsolved level, and the hint offers the next one. */
 private const val STUCK_AFTER = 8
 
+/** How long the line about a lost third star stays up, in tenths of a second. */
+private const val STAR_LOST_TENTHS = 50
+
 /** HUD state, updated from board events (rare) and the frame loop (10 times a second). */
 private class Hud : BoardEvents {
     val seated: MutableIntState = mutableIntStateOf(0)
@@ -108,7 +111,22 @@ private class Hud : BoardEvents {
     /** Falls and throw-backs on this level, restarts included. */
     val setbacks = mutableIntStateOf(0)
 
-    override fun trapped() { setbacks.intValue++ }
+    /** Balls lost in this run: any at all, and it can't earn three stars. A restart is a new run. */
+    val falls = mutableIntStateOf(0)
+    /** The clock, in tenths, when a fall cost this run its third star; -1 if none has. */
+    val starLostAt = mutableIntStateOf(-1)
+    /** The three-star time of the level being played. */
+    var threeStars = 0f
+
+    fun newRun() {
+        falls.intValue = 0
+        starLostAt.intValue = -1
+    }
+
+    override fun trapped() {
+        setbacks.intValue++
+        if (falls.intValue++ == 0 && tenths.intValue / 10f <= threeStars) starLostAt.intValue = tenths.intValue
+    }
     override fun whirled() { setbacks.intValue++ }
 
     override fun solved(seconds: Float) {
@@ -268,9 +286,12 @@ fun BallPuzzleGame(
     val hud = remember {
         Hud().also { h ->
             h.levelIndex.intValue = if (daily) 0 else services.startLevel.takeIf { it in levels.indices } ?: progress.current
+            h.threeStars = targets[h.levelIndex.intValue].three
             h.onSolved = { seconds ->
                 val before = starsNow()
-                val best = record?.record(seconds, targets[0].stars(seconds)) ?: progress.solved(h.levelIndex.intValue, seconds, opens = BallPuzzleLevels.OPENS)
+                val i = h.levelIndex.intValue
+                val stars = targets[i].stars(seconds, h.falls.intValue > 0)
+                val best = record?.record(seconds, stars) ?: progress.solved(i, seconds, stars, targets[i], BallPuzzleLevels.OPENS)
                 h.unlocked.value = collection.openedBetween(before, starsNow()).joinToString(", ") { it.name }
                 best
             }
@@ -291,6 +312,8 @@ fun BallPuzzleGame(
         if (index != hud.levelIndex.intValue) hud.setbacks.intValue = 0
         hud.levelIndex.intValue = index
         if (!daily) progress.current = index
+        hud.newRun()
+        hud.threeStars = targets[index].three
         loop.level()
         if (board.level === playLevels[index]) board.restart() else board.load(playLevels[index])
         stats.reset() // a clean measuring window per run
@@ -368,12 +391,19 @@ fun BallPuzzleGame(
                             Spacer(Modifier.width(u.dp(36f)))
                             Pips(hud.seated.intValue, hud.total.intValue, u, style.accent, style.inkSoft.copy(alpha = 0.35f))
                             Spacer(Modifier.width(u.dp(36f)))
-                            TargetBadge(targets[index], tenths / 10f, u, style)
+                            TargetBadge(targets[index], tenths / 10f, u, style, fell = hud.falls.intValue > 0)
                         }
                         // After a run of bad luck, say there's another way on.
                         val stuck = !daily && hud.setbacks.intValue >= STUCK_AFTER && index < playLevels.lastIndex &&
                             progress.best(index) == null && progress.isOpen(index + 1)
-                        val hint = if (stuck) "tricky one! level ${index + 2} is open too" else playLevels[index].hint
+                        // Right after the fall that cost the third star, say so, and how to get it back.
+                        val lostAt = hud.starLostAt.intValue
+                        val justLost = lostAt >= 0 && tenths - lostAt < STAR_LOST_TENTHS
+                        val hint = when {
+                            justLost -> "ball fell in: 2 ★ at most. Restart for 3 ★"
+                            stuck -> "tricky one! level ${index + 2} is open too"
+                            else -> playLevels[index].hint
+                        }
                         if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
                     }
                 }
@@ -385,12 +415,18 @@ fun BallPuzzleGame(
                 progress.version.intValue
                 val t = targets[index]
                 val best = if (record != null) record.best(record.today) else progress.best(index)
+                val held = record?.stars(record.today) ?: progress.stars(index, t)
+                val fell = hud.falls.intValue > 0
                 val last = !daily && index == playLevels.lastIndex
                 val unlocked = hud.unlocked.value
                 CompleteCard(
                     u, style, if (daily) "DAILY DONE!" else "SOLVED!", solved, best, hud.newBest.value,
-                    stars = t.stars(solved),
-                    goal = goalText(t, best),
+                    stars = t.stars(solved, fell),
+                    goal = when {
+                        !fell -> goalText(t, held)
+                        held == 3 -> "Ball fell in: 2 ★ at most.\nYour best is still 3 ★"
+                        else -> "Ball fell in: 2 ★ at most.\n${goalText(t, held)}"
+                    },
                     note = when {
                         unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
                         record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"

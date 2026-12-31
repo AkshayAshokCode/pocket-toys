@@ -375,7 +375,7 @@ fun LevelGrid(
     onClose: () -> Unit,
 ) {
     progress.version.intValue
-    val starsWon = names.indices.sumOf { targets[it].stars(progress.best(it)) }
+    val starsWon = names.indices.sumOf { progress.stars(it, targets[it]) }
     // Opens at the level being played, with a row above it in view.
     val rowPx = with(LocalDensity.current) { u.dp(TILE_HEIGHT + TILE_GAP).toPx() }
     val scroll = rememberScrollState(((current / 4 - 1).coerceAtLeast(0) * rowPx).toInt())
@@ -431,7 +431,7 @@ private fun LevelTile(u: Units, style: AppStyle, i: Int, name: String, progress:
             Label("${i + 1}", u.sp(70f), if (best != null) style.accent else style.onPanel, FontWeight.Black)
             Label(name, u.sp(22f), style.onPanelSoft, FontWeight.SemiBold)
             Spacer(Modifier.height(u.dp(6f)))
-            StarRow(targets.stars(best), u, 40f, style.star, style.onPanelSoft.copy(alpha = 0.22f))
+            StarRow(progress.stars(i, targets), u, 40f, style.star, style.onPanelSoft.copy(alpha = 0.22f))
             Label(best?.let { seconds(it) } ?: " ", u.sp(22f), style.onPanelSoft, FontWeight.Bold)
         } else {
             Label("${i + 1}", u.sp(56f), style.onPanelSoft.copy(alpha = 0.5f), FontWeight.Black)

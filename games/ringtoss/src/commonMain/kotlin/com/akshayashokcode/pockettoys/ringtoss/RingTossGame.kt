@@ -269,7 +269,7 @@ fun RingTossGame(
                 CompleteCard(
                     u, style, if (daily) "DAILY DONE!" else "ALL RINGS ON!", solved, best, hud.newBest.value,
                     stars = t.stars(solved),
-                    goal = goalText(t, best),
+                    goal = goalText(t, t.stars(best)),
                     note = when {
                         unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
                         record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"
