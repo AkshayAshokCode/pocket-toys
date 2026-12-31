@@ -140,7 +140,7 @@ fun RingTossGame(
             h.levelIndex.intValue = if (daily) 0 else services.startLevel.takeIf { it in levels.indices } ?: progress.current
             h.onSolved = { s ->
                 val before = starsNow()
-                val best = record?.record(s, targets[0].stars(s)) ?: progress.solved(h.levelIndex.intValue, s)
+                val best = record?.record(s, targets[0].stars(s)) ?: progress.solved(h.levelIndex.intValue, s, opens = RingLevels.OPENS)
                 h.unlocked.value = collection.openedBetween(before, starsNow()).joinToString(", ") { it.name }
                 best
             }

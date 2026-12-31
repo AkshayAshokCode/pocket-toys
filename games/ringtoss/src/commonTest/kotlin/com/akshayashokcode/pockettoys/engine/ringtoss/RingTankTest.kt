@@ -241,18 +241,22 @@ class RingTankTest {
     @Test
     fun levelsGetHarder() {
         val all = RingLevels.ALL
-        assertEquals(12, all.size)
-        // A rough difficulty score: rings, sorting, fish and shelves. It never goes down by much
-        // and the last third is clearly harder than the first.
+        assertEquals(27, all.size)
+        assertEquals(all.size, all.map { it.name }.toSet().size, "every tank has its own name")
+        for (i in 13 until all.size) assertTrue(all[i].scene != all[i - 1].scene, "${all[i].name} looks like the tank before it")
+        // A rough difficulty score for the first twelve: rings, sorting, fish and shelves. It
+        // never goes down by much and the last third is clearly harder than the first. The
+        // expeditions are ordered by how long a simulated player takes; see SolvableTest.
+        val basics = all.take(12)
         fun score(l: RingLevel) = l.rings.size + (if (l.sorts) 2 else 0) + 2 * l.fish.size + l.shelves.size
-        for (i in 1 until all.size) assertTrue(score(all[i]) >= score(all[i - 1]) - 1, "${all[i].name} is a step back")
-        assertTrue(all.takeLast(4).minOf { score(it) } > all.take(4).maxOf { score(it) })
+        for (i in 1 until basics.size) assertTrue(score(basics[i]) >= score(basics[i - 1]) - 1, "${basics[i].name} is a step back")
+        assertTrue(basics.takeLast(4).minOf { score(it) } > basics.take(4).maxOf { score(it) })
     }
 
     @Test
     fun everyLevelCanBeSolvedByDroppingRingsOntoTheirPegs() {
-        // Plus two months of daily tanks.
-        for (level in RingLevels.ALL + (Days.FIRST until Days.FIRST + 60).map { DailyTanks.level(it) }) {
+        // Plus two months of daily tanks. The expeditions knock rings about, so SolvableTest plays those.
+        for (level in RingLevels.ALL.take(12) + (Days.FIRST until Days.FIRST + 60).map { DailyTanks.level(it) }) {
             val t = tank(level)
             // Drop each ring, one at a time, over a peg that counts for it.
             for ((i, r) in t.rings.withIndex()) {

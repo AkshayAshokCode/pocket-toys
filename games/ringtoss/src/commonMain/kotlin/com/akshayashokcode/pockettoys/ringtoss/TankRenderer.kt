@@ -61,10 +61,8 @@ class TankRenderer(private val skin: TankSkin = TankSkin.DEFAULT) {
     val layout = TankLayout()
     private val pressed = BooleanArray(2)
 
-    private val water = Brush.verticalGradient(
-        0f to Color(0xFF7FD3EC), 0.55f to Color(0xFF3A9CC9), 1f to Color(0xFF1C5F8F),
-        startY = 0f, endY = HEIGHT + 44f,
-    )
+    private val hazards = HazardPainter()
+    private val waters = SCENES.map { it.water() }
     private val shell = Brush.verticalGradient(0f to skin.shellLight, 1f to skin.shellDark)
     private val ringStroke = Stroke(width = END_R * 2f * 0.92f)
     private val ringShine = Stroke(width = END_R * 0.45f)
@@ -109,18 +107,21 @@ class TankRenderer(private val skin: TankSkin = TankSkin.DEFAULT) {
             scale(l.scale, l.scale, pivot = Offset.Zero)
         }) {
             clipRect(0f, 0f, WIDTH, VIEW_H) {
-                drawRect(water, size = Size(WIDTH, VIEW_H))
+                val look = SCENES[tank.level.scene.ordinal]
+                drawRect(waters[tank.level.scene.ordinal], size = Size(WIDTH, VIEW_H))
                 // The floor of the tank, seen from slightly above.
-                drawRect(FLOOR, topLeft = Offset(0f, HEIGHT - 6f), size = Size(WIDTH, VIEW_H - HEIGHT + 6f))
+                drawRect(look.floor, topLeft = Offset(0f, HEIGHT - 6f), size = Size(WIDTH, VIEW_H - HEIGHT + 6f))
                 drawRect(FLOOR_EDGE, topLeft = Offset(0f, HEIGHT - 6f), size = Size(WIDTH, 4f))
-                drawPath(rays, RAY)
-                drawSeaweed(tank)
+                drawPath(rays, look.ray)
+                with(hazards) { behind(tank) }
+                drawSeaweed(tank, look.weed)
                 drawNozzles(tank)
                 drawShelves(tank)
                 drawRings(tank, front = false)
                 drawPegs(tank)
                 drawRings(tank, front = true)
                 drawFish(tank)
+                with(hazards) { inFront(tank) }
                 drawBubbles(bubbles)
                 // The window's glass: a soft streak.
                 drawRect(GLASS, topLeft = Offset(WIDTH * 0.06f, 0f), size = Size(WIDTH * 0.05f, VIEW_H))
@@ -148,7 +149,7 @@ class TankRenderer(private val skin: TankSkin = TankSkin.DEFAULT) {
     }
 
     /** Seaweed swaying along the floor: decoration only. */
-    private fun DrawScope.drawSeaweed(tank: RingTank) {
+    private fun DrawScope.drawSeaweed(tank: RingTank, weed: Color) {
         val t = tank.elapsed
         for (k in SEAWEED_X.indices) {
             val x0 = SEAWEED_X[k]
@@ -160,19 +161,22 @@ class TankRenderer(private val skin: TankSkin = TankSkin.DEFAULT) {
                 val f = j / segs.toFloat()
                 val nx = x0 + kotlin.math.sin(t * 1.3f + k * 1.7f + f * 2.5f) * 18f * f
                 val ny = HEIGHT - h * f
-                drawLine(SEAWEED, Offset(px, py), Offset(nx, ny), strokeWidth = 14f * (1.1f - f), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(weed, Offset(px, py), Offset(nx, ny), strokeWidth = 14f * (1.1f - f), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 px = nx; py = ny
             }
         }
     }
 
     private fun DrawScope.drawShelves(tank: RingTank) {
-        for (sh in tank.level.shelves) {
+        val shelves = tank.level.shelves
+        for (k in shelves.indices) {
+            val sh = shelves[k]
+            val left = sh.left + tank.shelfShift(k)
             val w = sh.right - sh.left
             val h = sh.bottom - sh.top
-            drawRoundRect(Color(0x33000000), topLeft = Offset(sh.left + 4f, sh.top + 8f), size = Size(w, h), cornerRadius = CornerRadius(h / 2))
-            drawRoundRect(SHELF, topLeft = Offset(sh.left, sh.top), size = Size(w, h), cornerRadius = CornerRadius(h / 2))
-            drawRoundRect(SHELF_TOP, topLeft = Offset(sh.left + 6f, sh.top + 3f), size = Size(w - 12f, h * 0.3f), cornerRadius = CornerRadius(h / 4))
+            drawRoundRect(Color(0x33000000), topLeft = Offset(left + 4f, sh.top + 8f), size = Size(w, h), cornerRadius = CornerRadius(minOf(w, h) / 2))
+            drawRoundRect(SHELF, topLeft = Offset(left, sh.top), size = Size(w, h), cornerRadius = CornerRadius(minOf(w, h) / 2))
+            drawRoundRect(SHELF_TOP, topLeft = Offset(left + 6f, sh.top + 3f), size = Size(w - 12f, minOf(h * 0.3f, 9f)), cornerRadius = CornerRadius(h / 4))
         }
     }
 
@@ -218,14 +222,16 @@ class TankRenderer(private val skin: TankSkin = TankSkin.DEFAULT) {
         val pegs = tank.level.pegs
         for (k in pegs.indices) {
             val p = pegs[k]
+            val x = tank.pegX(k)
+            val tip = tank.pegTip(k)
             val base = if (p.color >= 0) skin.rings[p.color] else PEG
             val w = PEG_R * 2f
-            drawRoundRect(PEG_SHADE, topLeft = Offset(p.x - PEG_R + 3f, p.tipY - PEG_R), size = Size(w, HEIGHT - p.tipY + PEG_R), cornerRadius = CornerRadius(PEG_R))
-            drawRoundRect(base, topLeft = Offset(p.x - PEG_R, p.tipY - PEG_R), size = Size(w - 3f, HEIGHT - p.tipY + PEG_R), cornerRadius = CornerRadius(PEG_R))
-            drawRect(Color(1f, 1f, 1f, 0.45f), topLeft = Offset(p.x - PEG_R + 3f, p.tipY), size = Size(3f, HEIGHT - p.tipY))
+            drawRoundRect(PEG_SHADE, topLeft = Offset(x - PEG_R + 3f, tip - PEG_R), size = Size(w, HEIGHT - tip + PEG_R), cornerRadius = CornerRadius(PEG_R))
+            drawRoundRect(base, topLeft = Offset(x - PEG_R, tip - PEG_R), size = Size(w - 3f, HEIGHT - tip + PEG_R), cornerRadius = CornerRadius(PEG_R))
+            drawRect(Color(1f, 1f, 1f, 0.45f), topLeft = Offset(x - PEG_R + 3f, tip), size = Size(3f, HEIGHT - tip))
             // Foot on the floor, coloured on sorting pegs.
-            drawOval(base, topLeft = Offset(p.x - 34f, HEIGHT - 16f), size = Size(68f, 30f))
-            drawOval(Color(0x33000000), topLeft = Offset(p.x - 34f, HEIGHT - 6f), size = Size(68f, 20f))
+            drawOval(base, topLeft = Offset(x - 34f, HEIGHT - 16f), size = Size(68f, 30f))
+            drawOval(Color(0x33000000), topLeft = Offset(x - 34f, HEIGHT - 6f), size = Size(68f, 20f))
         }
     }
 
@@ -285,17 +291,14 @@ class TankRenderer(private val skin: TankSkin = TankSkin.DEFAULT) {
         private const val PERSPECTIVE = 0.34f
         /** The window shows a strip of floor below the water's bottom edge, so flat rings fit. */
         private const val VIEW_H = HEIGHT + 44f
-        private val FLOOR = Color(0xFF175072)
         private val FLOOR_EDGE = Color(0x33FFFFFF)
         private const val RAD_TO_DEG = (180.0 / PI).toFloat()
         private val FISH_COLORS = listOf(Color(0xFFFF8A3D), Color(0xFFFFD34E), Color(0xFF6FD6FF), Color(0xFFFF6FA8))
-        private val SEAWEED = Color(0xFF2E8B57)
         private val SEAWEED_X = floatArrayOf(60f, 95f, 420f, 610f, 940f)
         private val SEAWEED_H = floatArrayOf(150f, 110f, 90f, 120f, 160f)
         private val SHELF = Color(0xFFE9E2D0)
         private val SHELF_TOP = Color(0x66FFFFFF)
         private val SHELL_EDGE = Color(0x55FFFFFF)
-        private val RAY = Color(1f, 1f, 1f, 0.06f)
         private val GLASS = Color(1f, 1f, 1f, 0.1f)
         private val NOZZLE = Color(0xFF2C3A47)
         private val NOZZLE_HOLE = Color(0xFF0E151B)

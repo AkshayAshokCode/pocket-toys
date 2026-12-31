@@ -73,6 +73,36 @@ class RingFeedback(
         play(Sfx.RING_TICK, 0.2f + 0.4f * strength, 0.8f)
     }
 
+    override fun bounced(strength: Float) {
+        play(Sfx.BUMPER, 0.35f + 0.3f * strength, 1.1f, 0.1)
+        pulse(HapticKind.WALL, 14, 0.5f, 0.1)
+    }
+
+    override fun batted(strength: Float) {
+        play(Sfx.RING_THUD, 0.25f + 0.5f * strength, 0.8f, 0.1)
+        pulse(HapticKind.WALL, 12, 0.3f + 0.4f * strength, 0.12)
+    }
+
+    override fun whirled() {
+        play(Sfx.WARN, 0.5f, 0.8f, 0.2)
+        pulse(HapticKind.WARN, 20, 0.4f, 0.2)
+    }
+
+    override fun spatOut() {
+        play(Sfx.RELEASE, 0.7f, 1f, 0.2)
+        pulse(HapticKind.RELEASE, 40, 0.8f, 0.2)
+    }
+
+    override fun teleported() {
+        play(Sfx.DROP, 0.6f, 1.3f, 0.2)
+        pulse(HapticKind.SEAT, 18, 0.5f, 0.2)
+    }
+
+    override fun erupted() {
+        play(Sfx.BUBBLE, 0.8f, 0.5f, 0.2)
+        pulse(HapticKind.RELEASE, 30, 0.35f, 0.2)
+    }
+
     override fun threaded() {
         play(Sfx.PEG_TOK, 0.8f, 1f, 0.08)
         pulse(HapticKind.SEAT, 18, 0.7f, 0.08)
@@ -107,6 +137,12 @@ class BothRingEvents(private val a: RingEvents, private val b: RingEvents) : Rin
     override fun pegHit(strength: Float) { a.pegHit(strength); b.pegHit(strength) }
     override fun threaded() { a.threaded(); b.threaded() }
     override fun fishHit(strength: Float) { a.fishHit(strength); b.fishHit(strength) }
+    override fun bounced(strength: Float) { a.bounced(strength); b.bounced(strength) }
+    override fun batted(strength: Float) { a.batted(strength); b.batted(strength) }
+    override fun whirled() { a.whirled(); b.whirled() }
+    override fun spatOut() { a.spatOut(); b.spatOut() }
+    override fun teleported() { a.teleported(); b.teleported() }
+    override fun erupted() { a.erupted(); b.erupted() }
     override fun scoredChanged(count: Int, total: Int) { a.scoredChanged(count, total); b.scoredChanged(count, total) }
     override fun solved(seconds: Float) { a.solved(seconds); b.solved(seconds) }
 }
