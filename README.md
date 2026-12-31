@@ -83,6 +83,23 @@ prototype. Paths in them have moved: the old `engine` module is now split betwee
 `core/` (tilt maths, `Tuning`) and `games/ballpuzzle/` (board physics), and the old
 `shared` module between `core/`, the game modules and `playground/`.
 
+## Ball Puzzle levels
+
+`BallPuzzleLevels` is the running order: dimple puzzles (`Levels`), painted hole mazes
+(`HoleMazes`) and obstacle boards (`Adventures`), mixed so neighbours never look alike.
+What can stand on a board is in `Obstacles.kt`: rivers, tornadoes, fans, ice, honey,
+windmills, sliding blocks, table-football rods, magnets, portals, holes with lids, and doors with buttons.
+Some boards borrow another ball game: table football, golf (`Hill`, sand, water), bowling
+(`Pin`, gutters), ice hockey (`Keeper`), pool and pinball (`Flipper`).
+Everything that moves is a pure function of the board's clock, so the physics and the
+picture agree and a restarted level always plays the same.
+
+To add a level, put it in `Adventures` and its name in `BallPuzzleLevels`. `SolvableTest`
+then has a simulated player (`AutoPlayer`) solve it, and prints how often an unsteady
+player is thrown back, which is the yardstick for where it goes in the order. When the
+order changes, add the old list to `BallPuzzleLevels.carryOver` so best times move with
+their levels.
+
 ## Golden tests
 
 `GoldenPhysicsTest` replays scenarios recorded once from the Godot prototype's
