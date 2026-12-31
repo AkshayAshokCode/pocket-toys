@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,7 @@ import com.akshayashokcode.pockettoys.Progress
 import com.akshayashokcode.pockettoys.Units
 import com.akshayashokcode.pockettoys.audio.Mixer
 import com.akshayashokcode.pockettoys.platform.PlatformServices
+import kotlinx.coroutines.delay
 import kotlin.math.min
 
 private enum class Screen { TITLE, HOW_TO, LEVELS, DAILY, COLLECTION, GAME }
@@ -73,8 +75,15 @@ fun GameShell(
     var vibration by remember { mutableStateOf(Settings.vibrationOn(store)) }
     // Re-read on every screen change: the game writes progress, and midnight may have passed.
     val progress = remember(screen) { Progress(store, levelNames.size, services.unlockAll, prefix = progressPrefix) }
-    val day = remember(screen) { today(services) }
-    val daily = remember(screen) { DailyRecord(store, progressPrefix, day) }
+    var day by remember(screen) { mutableIntStateOf(today(services)) }
+    LaunchedEffect(screen) {
+        // A screen left open past midnight, or overnight in the background, moves on to the new puzzle.
+        while (screen != Screen.GAME) {
+            delay(1000L)
+            day = today(services)
+        }
+    }
+    val daily = remember(screen, day) { DailyRecord(store, progressPrefix, day) }
     val collection = remember(screen) { Collection(store, progressPrefix, unlocks, services.unlockAll) }
     val stars = totalStars(progress, targets, daily.totalStars)
 

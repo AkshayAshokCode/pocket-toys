@@ -4,7 +4,7 @@ import com.akshayashokcode.pockettoys.BallPuzzleApp
 import com.akshayashokcode.pockettoys.GameActivity
 import com.akshayashokcode.pockettoys.board.RenderLayers
 
-class MainActivity : GameActivity({ services, x ->
+class MainActivity : GameActivity(darkBackdrop = true, content = { services, x ->
     // Debug: switch drawn layers off to measure their cost, e.g. `--ez sheen false`.
     fun on(key: String) = x?.getBoolean(key, true) ?: true
     val layers = RenderLayers(

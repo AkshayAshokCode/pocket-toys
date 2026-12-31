@@ -29,6 +29,39 @@ class MetaTest {
     }
 
     @Test
+    fun starsAgreeWithTheTimeOnScreen() {
+        val t = Targets(12f, 24f)
+        // The clock shows whole tenths: this reads "12.0 s".
+        assertEquals(3, t.stars(12.08f))
+        assertEquals(2, t.stars(12.11f))
+        assertEquals(1, t.stars(24.2f))
+    }
+
+    @Test
+    fun solvingMovesOnButReplayingDoesNot() {
+        val store = MapStore()
+        val p = Progress(store, 3, prefix = "x.")
+        assertTrue(p.isOpen(0))
+        assertFalse(p.isOpen(1), "the second level is locked until the first is solved")
+        p.solved(0, 9f)
+        assertTrue(p.isOpen(1))
+        assertFalse(p.isOpen(2))
+        assertEquals(1, Progress(store, 3, prefix = "x.").current, "a fresh launch continues at the next level")
+        // Going back to better a time stays there, and never locks anything or loses a best time.
+        p.current = 0
+        assertFalse(p.solved(0, 12f))
+        assertEquals(0, p.current)
+        assertEquals(9f, p.best(0))
+        assertEquals(1, p.unlocked)
+        p.current = 2
+        assertEquals(1, p.current, "a locked level can't be current")
+        p.solved(1, 5f)
+        p.current = 2
+        p.solved(2, 5f)
+        assertEquals(2, p.current, "nothing after the last level")
+    }
+
+    @Test
     fun totalStarsAddLevelsAndDailies() {
         val store = MapStore()
         val p = Progress(store, 3, prefix = "x.")

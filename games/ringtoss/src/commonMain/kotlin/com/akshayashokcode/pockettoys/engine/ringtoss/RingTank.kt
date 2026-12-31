@@ -197,6 +197,11 @@ class RingTank(
         jetHeld[side] = held
     }
 
+    /** Lets go of both buttons and stops the water at once. */
+    fun releaseJets() {
+        jetHeld.fill(false); jetPower.fill(0f)
+    }
+
     /**
      * Sets the tank's "down" from the phone's gravity in screen axes (m/s², +y = bottom
      * edge down). Held upright, down is the bottom of the screen; tipped sideways, it

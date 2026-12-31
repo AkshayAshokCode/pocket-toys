@@ -154,7 +154,8 @@ private class GameLoop(
         lastNanos = now
         // Gaps over half a second are launch or the app being paused, not dropped frames.
         if (dt > 0f && dt < 0.5f) stats.recordFrame(dt * 1000f)
-        val step = min(dt, 0.1f)
+        // The clock and the balls stand still while the level list covers them.
+        val step = if (hud.pickerOpen.value) 0f else min(dt, 0.1f)
 
         val mark = TimeSource.Monotonic.markNow()
         // Read the newest sensor sample as late as possible, right before physics. Without
@@ -170,7 +171,7 @@ private class GameLoop(
             board.tilt = touch.tilt
         }
         board.advance(step)
-        feedback.update(board)
+        feedback.update(board, paused = hud.pickerOpen.value)
         renderer.updateLight(board.tilt.tiltX, board.tilt.tiltY, step)
         stats.recordSim(mark.elapsedNow().inWholeMicroseconds / 1000f)
 

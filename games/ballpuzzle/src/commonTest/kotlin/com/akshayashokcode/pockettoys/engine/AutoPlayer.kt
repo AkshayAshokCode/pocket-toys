@@ -147,7 +147,7 @@ internal class AutoPlayer(
             if (b.isSeated) { c -= 3000f; continue }
             free++
             val v = sqrt(b.vx * b.vx + b.vy * b.vy)
-            val one = if (b.isAway) 2500f else targets.minOf { at(it, b.x, b.y) }.coerceAtMost(2400f) + 0.1f * v + crowding(b)
+            val one = if (b.isAway) 2500f else (targets.minOfOrNull { at(it, b.x, b.y) } ?: 0f).coerceAtMost(2400f) + 0.1f * v + crowding(b)
             nearest = minOf(nearest, one)
             c += one * 0.15f
         }

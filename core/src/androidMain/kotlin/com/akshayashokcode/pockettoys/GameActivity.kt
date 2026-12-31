@@ -1,9 +1,12 @@
 package com.akshayashokcode.pockettoys
 
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
@@ -22,15 +25,19 @@ import com.akshayashokcode.pockettoys.platform.androidServices
  */
 open class GameActivity(
     private val content: @Composable (services: PlatformServices, extras: Bundle?) -> Unit,
+    /** Whether the game's background is dark, so the clock and battery icons must be light. */
+    private val darkBackdrop: Boolean = false,
 ) : ComponentActivity() {
     private lateinit var services: PlatformServices
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val bars = if (darkBackdrop) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         // A tilt game: the screen must not dim while the phone is held still.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val x = intent.extras
+        // The switches below are for testing: a published app ignores them.
+        val x = intent.extras?.takeIf { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
         services = androidServices(
             this,
             touchTilt = x?.getBoolean("touchTilt", false) ?: false,

@@ -67,7 +67,7 @@ Rosetta and makes Kotlin/Native skip the iOS Simulator tests. Android Studio's J
 iOS: open `ios/<app>/iosApp.xcodeproj` in Xcode and run; the team is set in each
 project's `Configuration/Config.xcconfig`.
 
-Debug launch extras (every app): `--ez unlockAll true` opens every level, `--ei level N`
+Debug launch extras (every app; a release build ignores them): `--ez unlockAll true` opens every level, `--ei level N`
 starts on level N+1, `--ez touchTilt true` tilts by dragging, `--ez logTilt true` logs the
 sensors. The playground also takes `--es game RING_TOSS|BALL_PUZZLE`
 to open a game straight away. For example:
@@ -202,7 +202,8 @@ Ten puzzles in `engine/.../Levels.kt`, easiest first. Level 2 is the prototype's
   with clearance, and that starts and dimples stand clear of obstacles. It also tests that a ball
   can't tunnel through a wall (speed is capped at 6000 px/s, 25 px a step), and checks pegs,
   bumpers, and trap drop and respawn.
-- Solving a level opens the next one. Best times are kept in prefs (`progress.unlocked`,
+- Solving a level opens the next two (`OPENS` in `BallPuzzleLevels` and `RingLevels`), and the clock stands
+  still while the level list is open. Best times are kept in prefs (`progress.unlocked`,
   `progress.current`, `best.N`).
 - Debug launch: `adb shell am start -n com.akshayashokcode.pockettoys.ballpuzzle/.MainActivity --ez unlockAll true --ei level 9`
   (opens every level and starts on level 10).

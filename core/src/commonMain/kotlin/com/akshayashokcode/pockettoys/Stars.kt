@@ -7,11 +7,11 @@ import kotlin.math.roundToInt
  * and within [three] seconds all three.
  */
 class Targets(val three: Float, val two: Float) {
-    fun stars(seconds: Float?): Int = when {
-        seconds == null -> 0
-        seconds <= three -> 3
-        seconds <= two -> 2
-        else -> 1
+    /** Judged by the time as shown, in whole tenths: 12.04 s reads "12.0 s", so it is within 12 s. */
+    fun stars(seconds: Float?): Int {
+        if (seconds == null) return 0
+        val shown = (seconds * 10f).toInt() / 10f
+        return if (shown <= three) 3 else if (shown <= two) 2 else 1
     }
 
     /** The time to beat for one more star, or null at three stars. */

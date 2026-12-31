@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -358,6 +359,9 @@ fun Confetti(colors: List<Color>, count: Int) {
 
 // ── Level list ───────────────────────────────────────────────────────────────
 
+private const val TILE_HEIGHT = 250f
+private const val TILE_GAP = 26f
+
 /** Every level as a tile in a grid: solved ones ticked with the best time, locked ones dimmed. */
 @Composable
 fun LevelGrid(
@@ -372,6 +376,9 @@ fun LevelGrid(
 ) {
     progress.version.intValue
     val starsWon = names.indices.sumOf { targets[it].stars(progress.best(it)) }
+    // Opens at the level being played, with a row above it in view.
+    val rowPx = with(LocalDensity.current) { u.dp(TILE_HEIGHT + TILE_GAP).toPx() }
+    val scroll = rememberScrollState(((current / 4 - 1).coerceAtLeast(0) * rowPx).toInt())
     GlassScene({
         style.backdrop()
         Box(Modifier.fillMaxSize().background(style.scrim.copy(alpha = 0.35f)))
@@ -392,12 +399,12 @@ fun LevelGrid(
                 Spacer(Modifier.width(u.dp(120f)))
             }
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = u.dp(24f)),
+                Modifier.weight(1f).verticalScroll(scroll).padding(vertical = u.dp(24f)),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(u.dp(26f)),
+                verticalArrangement = Arrangement.spacedBy(u.dp(TILE_GAP)),
             ) {
                 for (row in names.indices.chunked(4)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(u.dp(26f))) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(u.dp(TILE_GAP))) {
                         for (i in row) LevelTile(u, style, i, names[i], progress, targets[i], i == current, onPick)
                     }
                 }
@@ -412,7 +419,7 @@ private fun LevelTile(u: Units, style: AppStyle, i: Int, name: String, progress:
     val open = progress.isOpen(i)
     val best = progress.best(i)
     Column(
-        Modifier.size(u.dp(210f), u.dp(250f))
+        Modifier.size(u.dp(210f), u.dp(TILE_HEIGHT))
             .pressable(enabled = open) { onPick(i) }
             .then(if (here) Modifier.border(u.dp(8f), style.accent, RoundedCornerShape(u.dp(44f))) else Modifier)
             .background(if (open) style.panel else style.panel.copy(alpha = 0.5f).compositeOver(style.scrim.copy(alpha = 1f)), RoundedCornerShape(u.dp(44f)))

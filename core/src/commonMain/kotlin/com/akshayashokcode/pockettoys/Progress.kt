@@ -48,6 +48,8 @@ class Progress(
         val old = best(index)
         val isBest = old == null || seconds < old
         if (isBest) put(best_(index), seconds)
+        // Leaving from the solved card, or closing the app there, continues at the next level.
+        if (old == null && current == index) current = (index + 1).coerceAtMost(count - 1)
         return isBest
     }
 
