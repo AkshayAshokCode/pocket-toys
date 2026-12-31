@@ -170,6 +170,84 @@ class ObstaclesTest {
         }
     }
 
+    @Test
+    fun aHillRollsABallOffAndAHollowKeepsIt() {
+        tilt.set(0f)
+        val b = board(Obstacles(hills = listOf(Hill(480f, 480f, 200f, steep = 1200f, flat = 50f))), 560f, 480f)
+        b.run(1.5f)
+        assertTrue(b.balls[0].x > 660f, "rolled off: x = ${b.balls[0].x}")
+        val top = board(Obstacles(hills = listOf(Hill(480f, 480f, 200f, steep = 1200f, flat = 50f))), 500f, 480f)
+        top.run(1f)
+        assertEquals(500f, top.balls[0].x, "the top is flat")
+        val hollow = Obstacles(hills = listOf(Hill(480f, 480f, 200f, steep = -1200f)))
+        val c = board(hollow, 580f, 480f)
+        c.run(4f)
+        assertTrue(abs(c.balls[0].x - 480f) < 60f, "rolled in: x = ${c.balls[0].x}")
+        // What is drawn as high is high, and as low, low.
+        assertTrue(hollow.heightAt(480f, 480f) < hollow.heightAt(580f, 480f))
+        assertEquals(0f, hollow.heightAt(700f, 480f))
+    }
+
+    @Test
+    fun waterAndGuttersSendABallBackToItsStart() {
+        for (water in listOf(true, false)) {
+            var fell = 0
+            val b = board(Obstacles(pits = listOf(Pit(400f, 200f, 600f, 400f, water))), 200f, 300f, object : BoardEvents { override fun trapped() { fell++ } })
+            tilt.set(3f, 0f)
+            var steps = 0
+            while (fell == 0 && steps++ < 1000) b.step(STEP)
+            tilt.set(0f)
+            b.run(1f)
+            assertEquals(1, fell)
+            assertEquals(200f, b.balls[0].x)
+        }
+    }
+
+    @Test
+    fun pinsToppleEachOtherAndTheGoalWaitsForThemAll() {
+        val pins = listOf(Pin(500f, 300f), Pin(600f, 300f), Pin(500f, 700f))
+        val b = board(Obstacles(pins = pins), 300f, 300f)
+        tilt.set(0f)
+        b.balls[0].vx = 60f
+        b.balls[0].x = 440f
+        b.run(0.6f)
+        assertEquals(3, b.pinsStanding, "a nudge doesn't do it")
+        b.balls[0].let { it.x = 440f; it.vx = 300f }
+        b.run(0.08f)
+        b.balls[0].let { it.x = 200f; it.vx = 0f }
+        b.run(0.3f)
+        assertEquals(1, b.pinsStanding, "the first took the one behind it along")
+        assertFalse(b.goalOpen)
+        b.balls[0].let { it.x = 440f; it.y = 700f; it.vx = 300f }
+        b.run(0.3f)
+        assertTrue(b.goalOpen)
+        b.restart()
+        assertEquals(3, b.pinsStanding)
+    }
+
+    @Test
+    fun aGoalkeeperFollowsTheBallButCanBeOutrun() {
+        val o = Obstacles(keepers = listOf(Keeper(600f, 200f, 700f, speed = 150f)))
+        val b = board(o, 300f, 650f)
+        tilt.set(0f)
+        b.run(2f)
+        assertEquals(650f, b.keeperY[0], 1f)
+        b.balls[0].let { it.vx = 700f; it.vy = 0f }
+        b.run(0.5f)
+        assertTrue(b.balls[0].x < 600f, "saved")
+        b.balls[0].let { it.x = 450f; it.y = 300f; it.vx = 700f; it.vy = 0f }
+        b.run(0.5f)
+        assertTrue(b.balls[0].x > 640f, "scored: x = ${b.balls[0].x}")
+    }
+
+    @Test
+    fun aFlipperFlicksABallAway() {
+        val b = board(Obstacles(flippers = listOf(Flipper(400f, 500f, 130f, restDeg = 0f, swingDeg = -55f, period = 3f, phase = 2.5f))), 490f, 455f)
+        tilt.set(0f)
+        b.run(1f)
+        assertTrue(b.balls[0].y < 350f, "flicked up: y = ${b.balls[0].y}")
+    }
+
     /** A minute of wild tilting on every board: nothing leaves the board, breaks, or gets through a wall. */
     @Test
     fun nothingEscapesHoweverWildTheTilting() {
@@ -205,7 +283,7 @@ class ObstaclesTest {
     @Test
     fun neighbouringLevelsNeverRepeatThemselves() {
         val all = BallPuzzleLevels.ALL
-        assertEquals(36, all.size)
+        assertEquals(42, all.size)
         assertEquals(all.size, all.map { it.name }.toSet().size)
         assertTrue(Adventures.ALL.all { it in all }, "every obstacle board is in the list")
         for ((a, b) in all.zipWithNext()) {
@@ -258,6 +336,18 @@ class ObstaclesTest {
         assertEquals(6f, p.best(index("Twin Streams")))
         assertNull(p.best(index("Kick-Off")))
         assertEquals(index("Twin Streams") + 2, p.unlocked)
+    }
+
+    @Test
+    fun progressFromTheListBeforeTheOtherGamesMovesToo() {
+        val store = MapStore()
+        store.m += mapOf("ball.progress.order" to 3f, "ball.progress.unlocked" to 11f, "ball.best.8" to 8f, "ball.best.9" to 6f)
+        BallPuzzleLevels.carryOver(store, "ball.")
+        val p = Progress(store, BallPuzzleLevels.ALL.size, prefix = "ball.")
+        fun index(name: String) = BallPuzzleLevels.ALL.indexOfFirst { it.name == name }
+        assertEquals(8f, p.best(index("Black Ice")))
+        assertEquals(6f, p.best(index("Trapdoors")))
+        assertNull(p.best(index("Fairway")))
     }
 
     @Test

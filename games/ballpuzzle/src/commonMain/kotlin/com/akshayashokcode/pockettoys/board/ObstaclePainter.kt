@@ -2,27 +2,38 @@ package com.akshayashokcode.pockettoys.board
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntSize
 import com.akshayashokcode.pockettoys.engine.Blinker
 import com.akshayashokcode.pockettoys.engine.DEG
 import com.akshayashokcode.pockettoys.engine.DexterityBoard
 import com.akshayashokcode.pockettoys.engine.Door
+import com.akshayashokcode.pockettoys.engine.Flipper
+import com.akshayashokcode.pockettoys.engine.Floor
 import com.akshayashokcode.pockettoys.engine.FoosballRod
 import com.akshayashokcode.pockettoys.engine.Ground
+import com.akshayashokcode.pockettoys.engine.Hill
+import com.akshayashokcode.pockettoys.engine.Keeper
 import com.akshayashokcode.pockettoys.engine.Level
 import com.akshayashokcode.pockettoys.engine.Magnet
+import com.akshayashokcode.pockettoys.engine.Obstacles
+import com.akshayashokcode.pockettoys.engine.Pin
+import com.akshayashokcode.pockettoys.engine.Pit
 import com.akshayashokcode.pockettoys.engine.Portal
 import com.akshayashokcode.pockettoys.engine.Spinner
 import com.akshayashokcode.pockettoys.engine.Tornado
@@ -45,7 +56,10 @@ internal class ObstaclePainter {
 
     fun drawStatic(scope: DrawScope, level: Level) = with(scope) {
         val o = level.obstacles
+        if (o.hills.isNotEmpty()) relief(o)
+        for (p in o.pits) pit(p)
         for (p in o.patches) {
+            if (level.floor == Floor.RINK) continue // the whole floor is ice already
             val at = Offset(p.left, p.top)
             val size = Size(p.right - p.left, p.bottom - p.top)
             val r = Random(5)
@@ -63,6 +77,19 @@ internal class ObstaclePainter {
                     while (x < SIZE) {
                         drawLine(Color(0x2EFFFFFF), Offset(x, SIZE), Offset(x + SIZE, 0f), 26f)
                         x += 210f
+                    }
+                } else if (p.ground == Ground.SAND) {
+                    drawRoundRect(Color(0xFF9C7A3E), at, size, CornerRadius(58f))
+                    drawRoundRect(Color(0xFFF0DBA0), at + Offset(0f, 7f), Size(size.width, size.height - 7f), CornerRadius(58f))
+                    repeat(90) {
+                        val c = Offset(p.left + 22f + r.nextFloat() * (size.width - 44f), p.top + 22f + r.nextFloat() * (size.height - 44f))
+                        drawCircle(Color(0x66A5823F), 1.6f, c)
+                    }
+                    // Raked furrows.
+                    var y = p.top + 34f
+                    while (y < p.bottom - 14f) {
+                        drawLine(Color(0x40A5823F), Offset(p.left + 34f, y), Offset(p.right - 34f, y + 6f), 2.5f, StrokeCap.Round)
+                        y += 16f
                     }
                 } else {
                     drawRoundRect(Color(0x55704000), at + Offset(0f, 5f), size, CornerRadius(70f))
@@ -119,6 +146,50 @@ internal class ObstaclePainter {
         }
     }
 
+    /**
+     * The lie of the land: lit from the top left like the rest of the board, high ground
+     * paler, low ground darker, with a contour line every so often.
+     */
+    private fun DrawScope.relief(o: Obstacles) {
+        val n = 320
+        val cell = SIZE / n
+        val h = FloatArray((n + 1) * (n + 1)) { o.heightAt((it % (n + 1)) * cell, (it / (n + 1)) * cell) }
+        val pixels = IntArray(n * n) {
+            val k = it / n * (n + 1) + it % n
+            val here = h[k]
+            val gx = (h[k + 1] - here) / cell
+            val gy = (h[k + n + 1] - here) / cell
+            // Facing the light is bright, facing away dark.
+            val light = (gx + gy * 1.25f) * RELIEF + here * 0.5f
+            val slope = kotlin.math.sqrt(gx * gx + gy * gy)
+            val off = abs(here / CONTOUR - kotlin.math.round(here / CONTOUR)) * CONTOUR / (slope + 1e-5f)
+            val line = if (abs(here) > 0.02f) (1f - (off - 1f) / 2.5f).coerceIn(0f, 1f) * 0.16f else 0f
+            // Eases off toward black and white, so a steep slope keeps its shape.
+            val v = light / (1f + abs(light)) * 0.85f - line
+            val a = (abs(v) * 255f).toInt()
+            if (v >= 0f) (a shl 24) or 0xFFFFD8 else (a shl 24) or 0x0B2A10
+        }
+        drawImage(imageFromArgb(pixels, n, n), dstSize = IntSize(SIZE.toInt(), SIZE.toInt()), filterQuality = FilterQuality.Low)
+    }
+
+    private fun DrawScope.pit(p: Pit) {
+        val at = Offset(p.left, p.top)
+        val size = Size(p.right - p.left, p.bottom - p.top)
+        if (p.water) {
+            drawOval(Color(0xFF55803A), at - Offset(8f, 8f), Size(size.width + 16f, size.height + 16f))
+            drawOval(Color(0xFF123F5C), at, size)
+            clipPath(Path().apply { addOval(Rect(at, size)) }) {
+                drawOval(Brush.verticalGradient(listOf(Color(0xFF2E86B8), Color(0xFF55B4DC)), p.top, p.bottom), at + Offset(0f, 9f), size)
+            }
+            return
+        }
+        // A gutter: a dark trough, rounded in section, with a lip along the lane.
+        drawRect(Brush.horizontalGradient(listOf(Color(0xFF17110B), Color(0xFF4A3B2C), Color(0xFF17110B)), p.left, p.right), at, size)
+        val edge = if (p.left <= 0f) p.right else p.left
+        drawLine(Color(0xFF6E4A22), Offset(edge, p.top), Offset(edge, p.bottom), 9f)
+        drawLine(Color(0x99FFE2B0.toInt()), Offset(edge, p.top), Offset(edge, p.bottom), 2.5f)
+    }
+
     private fun DrawScope.grille(at: Offset, size: Size, wide: Boolean) {
         drawRoundRect(Color(0xFF55636E), at, size, CornerRadius(7f))
         var p = 12f
@@ -148,6 +219,14 @@ internal class ObstaclePainter {
         if (o.rivers.isNotEmpty() || o.fans.isNotEmpty()) for (i in 0 until traps.size) {
             drawCircle(HOLE, DexterityBoard.TRAP_RADIUS, Offset(traps[i].x, traps[i].y))
         }
+        for (i in 0 until o.hills.size) slope(o.hills[i], t)
+        for (i in 0 until o.pits.size) if (o.pits[i].water) ripples(o.pits[i], t)
+        for (i in 0 until o.pins.size) pin(o.pins[i], board, i, t)
+        for (i in 0 until o.keepers.size) {
+            val k = o.keepers[i]
+            keeper(k.x, board.keeperY[i], k.half, k.goalie)
+        }
+        for (i in 0 until o.flippers.size) flipper(o.flippers[i], t)
         for (i in 0 until o.portals.size) {
             val p = o.portals[i]
             portal(p.ax, p.ay, PORTALS[i % PORTALS.size], t)
@@ -226,6 +305,95 @@ internal class ObstaclePainter {
                     }
                 }
             }
+        }
+    }
+
+    /** Little arrows sliding downhill all round a slope: in for a hollow, out for a hill. */
+    private fun DrawScope.slope(k: Hill, t: Float) {
+        val run = k.radius - k.flat
+        val mid = k.flat + run * 0.5f
+        val n = (mid * 6.283f / 95f).toInt().coerceAtLeast(5)
+        val down = k.steep > 0f
+        for (i in 0 until n) {
+            val u = fraction(t * 0.4f + (i % 2) * 0.5f)
+            val a = 6.283f * i / n
+            val d = k.flat + run * (0.18f + 0.64f * (if (down) u else 1f - u))
+            translate(k.x + cos(a) * d, k.y + sin(a) * d) {
+                rotate(a / DEG + (if (down) 0f else 180f), Offset.Zero) {
+                    drawPath(tick, Color.White, alpha = 0.6f * sin(u * 3.1416f), style = thick)
+                }
+            }
+        }
+    }
+
+    private fun DrawScope.ripples(p: Pit, t: Float) {
+        val cx = (p.left + p.right) / 2f
+        val cy = (p.top + p.bottom) / 2f
+        for (i in 0 until 6) {
+            val u = scatterA[i] * 2f - 1f
+            val x = cx + u * (p.right - p.left) * 0.3f + sin(t * 0.9f + i) * 6f
+            val y = cy + (scatterB[i] * 2f - 1f) * (p.bottom - p.top) * 0.3f
+            val w = 12f + 9f * scatterC[i]
+            drawLine(Color.White, Offset(x - w, y), Offset(x + w, y), 3f, StrokeCap.Round, alpha = 0.35f + 0.2f * sin(t * 1.7f + i * 2f))
+        }
+    }
+
+    /** A pin seen from a little in front: standing, or tumbling away and gone. */
+    private fun DrawScope.pin(p: Pin, board: DexterityBoard, i: Int, t: Float) {
+        val at = board.pinDownAt[i]
+        val u = if (at < 0f) 0f else ((t - at) / PIN_FALL)
+        if (u >= 1f) return
+        val dx = board.pinFallX[i]
+        val dy = board.pinFallY[i]
+        val go = u * (2f - u) * 75f
+        val fade = 1f - ((u - 0.55f) / 0.45f).coerceIn(0f, 1f)
+        drawCircle(Color.Black, Pin.RADIUS + 3f, Offset(p.x + dx * go + 5f, p.y + dy * go + 7f), alpha = 0.28f * fade)
+        translate(p.x + dx * go, p.y + dy * go) {
+            rotate((if (dx >= 0f) 1f else -1f) * minOf(u * 2.2f, 1f) * (90f + 60f * abs(dx)), Offset(0f, 0f)) {
+                drawPath(pinShape, Color(0xFFB9B4AA), alpha = fade, style = thick)
+                drawPath(pinShape, Color(0xFFFFFDF6), alpha = fade)
+                drawLine(Color(0xFFD92F2F), Offset(-6.5f, -21f), Offset(6.5f, -21f), 4f, alpha = fade)
+                drawLine(Color(0xFFD92F2F), Offset(-7f, -14f), Offset(7f, -14f), 4f, alpha = fade)
+            }
+        }
+    }
+
+    /** A hockey player from above, facing the ball: stick or pads in front, shoulders, helmet. */
+    private fun DrawScope.keeper(x: Float, y: Float, half: Float, goalie: Boolean) {
+        val w = Keeper.HALF_X
+        val shirt = if (goalie) Color(0xFF1F9E77) else RED_TEAM
+        val dark = if (goalie) Color(0xFF0E5C44) else RED_DARK
+        drawLine(Color(0x33203040), Offset(x + 7f, y - half + w + 10f), Offset(x + 7f, y + half - w + 10f), 2f * w, StrokeCap.Round)
+        drawLine(dark, Offset(x + 24f, y - 25f), Offset(x + 24f, y + 27f), 40f, StrokeCap.Round)
+        drawLine(shirt, Offset(x + 24f, y - 26f), Offset(x + 24f, y + 24f), 36f, StrokeCap.Round)
+        // What the ball hits.
+        drawLine(Color(0xFF3A2A1A), Offset(x, y - half + w), Offset(x, y + half - w), 2f * w, StrokeCap.Round)
+        drawLine(if (goalie) Color(0xFFF4EBD5) else Color(0xFFD8A45C), Offset(x - 1f, y - half + w), Offset(x - 1f, y + half - w), 2f * w - 6f, StrokeCap.Round)
+        if (goalie) for (k in -1..1) drawLine(Color(0xFF7A6A4A), Offset(x - 8f, y + k * 22f), Offset(x + 7f, y + k * 22f), 3f)
+        else drawLine(Color(0xFF2A2A2A), Offset(x - 1f, y - half + w), Offset(x - 1f, y - half + w + 26f), 2f * w - 6f, StrokeCap.Round)
+        drawCircle(dark, 18f, Offset(x + 22f, y))
+        drawCircle(if (goalie) Color(0xFFF4F4F4) else shirt, 15f, Offset(x + 21f, y - 1f))
+        if (goalie) for (k in -1..1) drawLine(Color(0xFF55606A), Offset(x + 8f, y - 1f + k * 6f), Offset(x + 18f, y - 1f + k * 6f), 2f)
+    }
+
+    private fun DrawScope.flipper(f: Flipper, t: Float) {
+        val a = f.angle(t)
+        val c = Offset(f.x, f.y)
+        val tip = c + Offset(cos(a) * f.length, sin(a) * f.length)
+        val w = 2f * Flipper.HALF
+        drawLine(Color(0x55000000), c + Offset(5f, 10f), tip + Offset(5f, 10f), w, StrokeCap.Round)
+        drawLine(Color(0xFF9A6A00), c + Offset(0f, 2f), tip + Offset(0f, 2f), w, StrokeCap.Round)
+        drawLine(Color(0xFFFFC928), c - Offset(0f, 1f), tip - Offset(0f, 1f), w - 4f, StrokeCap.Round)
+        drawLine(Color(0xAAFFFFFF.toInt()), c - Offset(0f, 5f), tip - Offset(0f, 5f), 3f, StrokeCap.Round)
+        drawCircle(Color(0xFFE8402E), 9f, c)
+    }
+
+    /** The flag in a golf hole, over the ball. */
+    private fun DrawScope.golfFlag(x: Float, y: Float, t: Float) {
+        drawLine(Color(0x44000000), Offset(x, y), Offset(x + 46f, y + 34f), 5f, StrokeCap.Round)
+        drawLine(Color(0xFFF7F7F2), Offset(x, y), Offset(x, y - 104f), 5f, StrokeCap.Round)
+        translate(x, y - 104f) {
+            scale(1f + 0.07f * sin(t * 4f), 1f, Offset.Zero) { drawPath(pennant, Color(0xFFE8402E)) }
         }
     }
 
@@ -393,6 +561,7 @@ internal class ObstaclePainter {
         val o = board.level.obstacles
         val t = board.clock
         for (i in 0 until o.rods.size) rod(o.rods[i], t)
+        if (board.level.floor == Floor.GOLF && board.goalOpen) for (i in 0 until board.holes.size) golfFlag(board.holes[i].x, board.holes[i].y, t)
         for (i in 0 until o.tornadoes.size) {
             val k = o.tornadoes[i]
             val x = k.x(t)
@@ -416,6 +585,18 @@ internal class ObstaclePainter {
 
     private val chevron = Path().apply {
         for (x in 0..1) { moveTo(-20f + 22f * x, -24f); lineTo(4f + 22f * x, 0f); lineTo(-20f + 22f * x, 24f) }
+    }
+    private val tick = Path().apply { moveTo(-6f, -10f); lineTo(5f, 0f); lineTo(-6f, 10f) }
+    private val pennant = Path().apply { moveTo(2f, 0f); lineTo(48f, 15f); lineTo(2f, 31f); close() }
+    /** Foot a little below the middle, head at -40. */
+    private val pinShape = Path().apply {
+        moveTo(-8f, 17f)
+        cubicTo(-19f, 0f, -13f, -8f, -6.5f, -17f)
+        cubicTo(-6f, -24f, -10f, -28f, -9f, -34f)
+        cubicTo(-8f, -44f, 8f, -44f, 9f, -34f)
+        cubicTo(10f, -28f, 6f, -24f, 6.5f, -17f)
+        cubicTo(13f, -8f, 19f, 0f, 8f, 17f)
+        close()
     }
     private val hexagon = Path().apply {
         for (k in 0 until 6) {
@@ -470,6 +651,10 @@ internal class ObstaclePainter {
         const val FUNNEL = 9
         /** Seconds a door takes to sink away. */
         const val DOOR_TIME = 0.35f
+        const val PIN_FALL = 0.7f
+        /** How strongly slopes are lit, and the height between contour lines. */
+        const val RELIEF = 60f
+        const val CONTOUR = 0.17f
         val CORNER = CornerRadius(8f)
         val HOLE = Color(0xFF0D0B09)
         val RED_TEAM = Color(0xFFE23D32)

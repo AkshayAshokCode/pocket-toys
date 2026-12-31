@@ -49,6 +49,8 @@ enum class Ground {
     ICE,
     /** Sticky: a ball crawls, and stops dead when the tilt lets up. */
     HONEY,
+    /** A golf bunker: heavy going, but not as bad as honey. */
+    SAND,
 }
 
 /** A patch of different floor. */
@@ -250,8 +252,111 @@ class FoosballRod(
     }
 }
 
+/**
+ * A round hill, or a hollow if [steep] is negative: flat out to [flat] from the middle, then
+ * a slope down to [radius]. The slope pushes a ball downhill, hardest halfway: [steep] px/s².
+ */
+class Hill(val x: Float, val y: Float, val radius: Float, val steep: Float, val flat: Float = 0f) {
+    /** The push away from the middle, [d] from it. */
+    fun push(d: Float): Float {
+        if (d <= flat || d >= radius) return 0f
+        val u = (d - flat) / (radius - flat)
+        return steep * 4f * u * (1f - u)
+    }
+
+    /** How high the ground is [d] from the middle, for drawing: about 1 on top of a big hill. */
+    fun height(d: Float): Float {
+        if (d >= radius) return 0f
+        val u = ((d - flat) / (radius - flat)).coerceAtLeast(0f)
+        return steep * (radius - flat) * (2f / 3f - 2f * u * u + 4f / 3f * u * u * u) / 120000f
+    }
+}
+
+/** Where a ball is lost and goes back to its start: a pond, or a bowling lane's gutter. */
+class Pit(val left: Float, val top: Float, val right: Float, val bottom: Float, val water: Boolean) {
+    /** How far inside the edge ([x], [y]) is, about; negative outside. Ponds are oval. */
+    fun depth(x: Float, y: Float): Float {
+        if (!water) return minOf(minOf(x - left, right - x), minOf(y - top, bottom - y))
+        val rx = (right - left) / 2f
+        val ry = (bottom - top) / 2f
+        val nx = (x - left - rx) / rx
+        val ny = (y - top - ry) / ry
+        return (1f - sqrt(nx * nx + ny * ny)) * minOf(rx, ry)
+    }
+}
+
+/** A bowling pin. A brisk knock topples it, and it takes the ones behind it along. The goal waits for them all. */
+class Pin(val x: Float, val y: Float) {
+    companion object {
+        const val RADIUS = 17f
+        /** A slower ball than this just bumps it, px/s. */
+        const val TOPPLE = 110f
+        /** A falling pin hits others this near, in the way it falls, after [REACT] seconds. */
+        const val REACH = 125f
+        const val REACT = 0.12f
+    }
+}
+
+/** An ice-hockey player on a rail at [x], sliding after the ball at [speed]. Fool them: go one way, then shoot the other. */
+class Keeper(
+    val x: Float, val top: Float, val bottom: Float,
+    val speed: Float,
+    /** Half the length of the stick and pads. */
+    val half: Float = 46f,
+    /** The one in goal wears the mask. */
+    val goalie: Boolean = false,
+) {
+    companion object {
+        const val HALF_X = 13f
+    }
+}
+
+/**
+ * A pinball flipper on a pivot at ([x], [y]): it lies at [restDeg] and every [period] seconds
+ * flicks [swingDeg] and drops back.
+ */
+class Flipper(
+    val x: Float, val y: Float,
+    val length: Float,
+    val restDeg: Float,
+    val swingDeg: Float,
+    val period: Float = 1.6f,
+    val phase: Float = 0f,
+) {
+    fun angle(clock: Float): Float {
+        val t = time(clock)
+        val up = when {
+            t < FLICK -> t / FLICK
+            t < FLICK + HOLD -> 1f
+            t < FLICK + HOLD + DROP -> 1f - (t - FLICK - HOLD) / DROP
+            else -> 0f
+        }
+        return (restDeg + swingDeg * up) * DEG
+    }
+
+    /** Radians per second. */
+    fun omega(clock: Float): Float {
+        val t = time(clock)
+        return swingDeg * DEG * when {
+            t < FLICK -> 1f / FLICK
+            t < FLICK + HOLD -> 0f
+            t < FLICK + HOLD + DROP -> -1f / DROP
+            else -> 0f
+        }
+    }
+
+    private fun time(clock: Float) = fraction((clock + phase) / period) * period
+
+    companion object {
+        const val HALF = 13f
+        private const val FLICK = 0.09f
+        private const val HOLD = 0.12f
+        private const val DROP = 0.2f
+    }
+}
+
 /** The look of the board's floor. */
-enum class Floor { CARD, MEADOW, DESERT, SNOW, WORKSHOP, NIGHT, PITCH }
+enum class Floor { CARD, MEADOW, DESERT, SNOW, WORKSHOP, NIGHT, PITCH, GOLF, LANE, RINK, BAIZE, ARCADE }
 
 /** Everything on a board that moves, pushes or opens. */
 class Obstacles(
@@ -266,14 +371,32 @@ class Obstacles(
     val blinkers: List<Blinker> = emptyList(),
     val doors: List<Door> = emptyList(),
     val rods: List<FoosballRod> = emptyList(),
+    val hills: List<Hill> = emptyList(),
+    val pits: List<Pit> = emptyList(),
+    val pins: List<Pin> = emptyList(),
+    val keepers: List<Keeper> = emptyList(),
+    val flippers: List<Flipper> = emptyList(),
 ) {
     /** Whether anything here changes how a ball rolls, as opposed to what it bumps into. */
-    val hasFields = rivers.isNotEmpty() || fans.isNotEmpty() || patches.isNotEmpty() || tornadoes.isNotEmpty() || magnets.isNotEmpty()
-    val hasSolids = spinners.isNotEmpty() || sliders.isNotEmpty() || magnets.isNotEmpty() || doors.isNotEmpty() || rods.isNotEmpty()
+    val hasFields = rivers.isNotEmpty() || fans.isNotEmpty() || patches.isNotEmpty() || tornadoes.isNotEmpty() || magnets.isNotEmpty() || hills.isNotEmpty()
+    val hasSolids = spinners.isNotEmpty() || sliders.isNotEmpty() || magnets.isNotEmpty() || doors.isNotEmpty() || rods.isNotEmpty() ||
+        pins.isNotEmpty() || keepers.isNotEmpty() || flippers.isNotEmpty()
 
     /** How many different kinds are here. */
     val kinds: Int
-        get() = listOf(rivers, fans, patches, tornadoes, spinners, sliders, magnets, portals, blinkers, doors, rods).count { it.isNotEmpty() }
+        get() = listOf(rivers, fans, patches, tornadoes, spinners, sliders, magnets, portals, blinkers, doors, rods, hills, pits, pins, keepers, flippers).count { it.isNotEmpty() }
+
+    /** How high the ground is at ([x], [y]), in hill heights. */
+    fun heightAt(x: Float, y: Float): Float {
+        var h = 0f
+        for (i in 0 until hills.size) {
+            val k = hills[i]
+            val dx = x - k.x
+            val dy = y - k.y
+            h += k.height(sqrt(dx * dx + dy * dy))
+        }
+        return h
+    }
 
     companion object {
         val None = Obstacles()

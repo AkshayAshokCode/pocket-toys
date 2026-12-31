@@ -50,7 +50,7 @@ internal class AutoPlayer(
         while (!board.isSolved && board.clock < limitSeconds) {
             turn = random.nextFloat() * 45f
             ease = 0.45f + 0.55f * random.nextFloat()
-            val pick = choose()
+            val pick = if (feint > 0) { feint--; feintTilt } else choose().also { watchProgress() }
             queue += deg(pick) to dir(pick)
             val (d, a) = queue.removeFirst()
             val deg = (d + (random.nextFloat() * 2f - 1f) * wobbleDeg).coerceAtLeast(0f)
@@ -70,6 +70,25 @@ internal class AutoPlayer(
     private var ease = 1f
     private fun deg(a: Int) = if (a == 0) 0f else if (a <= 8) maxDeg * 0.4f * ease else maxDeg * ease
     private fun dir(a: Int) = if (a == 0) 0f else ((a - 1) % 8) * 45f + turn
+
+    // Going nowhere for a second and a half (a goalkeeper in the way, say), it backs off and comes again.
+    private var nearest = Float.MAX_VALUE
+    private var done = 0
+    private var progressAt = 0f
+    private var feint = 0
+    private var feintTilt = 0
+
+    private fun watchProgress() {
+        val now = board.seatedCount + board.nextCheckpoint + board.doorOpenedAt.count { it >= 0f } - board.pinsStanding
+        val b = board.balls.firstOrNull { !it.isSeated && !it.isAway } ?: return
+        val d = targets.minOfOrNull { at(it, b.x, b.y) } ?: return
+        if (now != done || d < nearest - 30f) { done = now; nearest = d; progressAt = board.clock }
+        if (board.clock - progressAt < 1.5f) return
+        nearest = Float.MAX_VALUE
+        progressAt = board.clock
+        feintTilt = 1 + random.nextInt(ACTIONS - 1)
+        feint = 5 + random.nextInt(4)
+    }
 
     private fun choose(): Int {
         prepareFields()
@@ -96,6 +115,10 @@ internal class AutoPlayer(
         targets.clear()
         val cp = level.checkpoints
         val doors = level.obstacles.doors
+        if (board.pinsStanding > 0) {
+            for ((i, p) in level.obstacles.pins.withIndex()) if (board.pinDownAt[i] < 0f) targets += field(300 + i, p.x, p.y)
+            return
+        }
         if (cp != null && !board.goalOpen) {
             val k = board.nextCheckpoint
             targets += field(100 + k, cp[2 * k], cp[2 * k + 1])
@@ -131,6 +154,7 @@ internal class AutoPlayer(
         if (free > 0) c += nearest * 0.85f
         // A checkpoint or door reached in the sim beats being near it.
         c -= 2500f * (sim.nextCheckpoint - board.nextCheckpoint)
+        c -= 700f * (board.pinsStanding - sim.pinsStanding)
         for (k in sim.doorOpenedAt.indices) if (sim.doorOpenedAt[k] >= 0f && board.doorOpenedAt[k] < 0f) c -= 2500f
         return c
     }
@@ -188,6 +212,7 @@ internal class AutoPlayer(
         for ((k, d) in level.obstacles.doors.withIndex()) if (board.doorOpenedAt[k] < 0f && wall(d.wall)) return false
         if (level.posts.any { dist(x, y, it.x, it.y) < it.radius + BALL_RADIUS + 1f }) return false
         if (level.traps.any { dist(x, y, it.x, it.y) < TRAP_RADIUS + 5f }) return false
+        if (level.obstacles.pits.any { it.depth(x, y) > -8f }) return false
         if (level.obstacles.magnets.any { dist(x, y, it.x, it.y) < Magnet.RADIUS + BALL_RADIUS + 1f }) return false
         if (level.obstacles.spinners.any { dist(x, y, it.x, it.y) < Spinner.HUB + BALL_RADIUS + 1f }) return false
         return true
@@ -238,6 +263,11 @@ internal class AutoPlayer(
             for (i in from.holes.indices) to.holes[i].occupant = from.holes[i].occupant
             for (i in from.checkpointReached.indices) to.checkpointReached[i] = from.checkpointReached[i]
             for (i in from.doorOpenedAt.indices) to.doorOpenedAt[i] = from.doorOpenedAt[i]
+            for (i in from.pinDownAt.indices) {
+                to.pinDownAt[i] = from.pinDownAt[i]; to.pinFallX[i] = from.pinFallX[i]; to.pinFallY[i] = from.pinFallY[i]
+            }
+            for (i in from.keeperY.indices) to.keeperY[i] = from.keeperY[i]
+            to.pinsStanding = from.pinsStanding
             to.nextCheckpoint = from.nextCheckpoint
             to.seatedCount = from.seatedCount
             to.isSolved = from.isSolved

@@ -179,7 +179,7 @@ class BoardRenderer(private val baseTheme: BoardTheme, private val layers: Rende
             translate(ox, oy)
             scale(scale, scale, pivot = Offset.Zero)
         }) {
-            if (board.level.checkpoints != null) drawFlags(board)
+            if (board.level.checkpoints != null || !board.goalOpen) drawFlags(board)
             val live = board.level.obstacles !== Obstacles.None
             if (live) clipRect(LIP, LIP, SIZE - LIP, SIZE - LIP) { obstacles.drawUnder(this, board) }
             if (layers.balls) drawBalls(board, flying = false)
@@ -204,7 +204,7 @@ class BoardRenderer(private val baseTheme: BoardTheme, private val layers: Rende
      * the goal is covered over, a dashed ring showing where it will open.
      */
     private fun DrawScope.drawFlags(board: DexterityBoard) {
-        val cp = board.level.checkpoints ?: return
+        val cp = board.level.checkpoints ?: NO_FLAGS
         val reached = board.checkpointReached
         for (k in 0 until cp.size / 2) {
             val x = cp[2 * k]
@@ -386,6 +386,8 @@ class BoardRenderer(private val baseTheme: BoardTheme, private val layers: Rende
         val ll = sqrt(lx * lx + ly * ly)
         if (ll > 0.6f) { lx *= 0.6f / ll; ly *= 0.6f / ll }
 
+        val pool = board.level.floor == Floor.BAIZE
+
         // Shadows first, so no ball's shadow falls on another ball.
         for (i in 0 until balls.size) {
             val b = balls[i]
@@ -409,9 +411,10 @@ class BoardRenderer(private val baseTheme: BoardTheme, private val layers: Rende
             val sunk = b.isSeated
             // Dropping through a trap: shrinks and darkens as it falls away.
             val f = b.fall
-            val s = if (sunk) 0.95f else 1f - 0.55f * f + 0.7f * b.height
+            // Up on a hill it is a little nearer the eye.
+            val s = if (sunk) 0.95f else 1f - 0.55f * f + 0.7f * b.height + 0.16f * board.level.obstacles.heightAt(b.x, b.y)
             val alpha = 1f - f * f
-            drawTexture(ball, b.x, b.y, r * s, alpha = alpha, filter = if (sunk || f > 0f) sunkBallFilter else ballFilter)
+            drawTexture(ball, b.x, b.y, r * s, alpha = alpha, filter = if (pool) POOL[i % POOL.size] else if (sunk || f > 0f) sunkBallFilter else ballFilter)
             if (f > 0f) continue
             // Specular highlight of the room light; it slides as the phone tilts.
             var hx = -0.32f + lx * 0.5f
@@ -492,6 +495,11 @@ class BoardRenderer(private val baseTheme: BoardTheme, private val layers: Rende
         private const val SHADOW_DROP = 18f
         private const val SHADOW_ALPHA = 0.55f
         private const val SHADOW_SCALE = 0.125f
+        private val NO_FLAGS = FloatArray(0)
+        /** Pool balls: yellow, red, blue, and a purple one. */
+        private val POOL = arrayOf(0xFFFFC928, 0xFFE8402E, 0xFF3F7BE8, 0xFF9B4FD0).map {
+            ColorFilter.lighting(Color(it), Color(it).let { c -> Color(c.red * 0.2f, c.green * 0.2f, c.blue * 0.2f) })
+        }
         private val HIGHLIGHT = Color(1f, 1f, 1f, 0.95f)
 
         /** Board units the frame adds on each side, for layout. */

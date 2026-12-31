@@ -13,10 +13,10 @@ object BallPuzzleLevels {
 
     val ALL: List<Level> = listOf(
         "Warm-up", "First Crossing", "Five in an X", "Dust Devil", "Round the Corner", "Windmill",
-        "Bumpers", "Open Sesame", "Black Ice", "Trapdoors", "Kick-Off", "Twin Streams", "Crosswind",
-        "S-Bend", "Wormhole", "Fortress", "Magnet Row", "Sticky Situation", "Labyrinth",
-        "Both Banks", "Rush Hour", "Twin Twisters", "Spiral", "Peekaboo", "Frozen Lake",
-        "Clockwork", "Gauntlet", "Upstream", "The Juggler", "Airlock", "Saw Teeth",
+        "Bumpers", "Open Sesame", "Fairway", "Black Ice", "Trapdoors", "Kick-Off", "Twin Streams", "Crosswind",
+        "Ten Pins", "S-Bend", "Wormhole", "Fortress", "Corner Pocket", "Magnet Row", "Sticky Situation", "Labyrinth",
+        "Both Banks", "Rush Hour", "Power Play", "Twin Twisters", "Spiral", "Peekaboo", "Frozen Lake",
+        "Clockwork", "Gauntlet", "Tilt!", "Upstream", "The Juggler", "Airlock", "Crazy Golf", "Saw Teeth",
         "Cup Final", "The Factory", "Eye of the Storm", "Master Maze", "Grand Tour",
     ).map { byName.getValue(it) }
 
@@ -40,12 +40,22 @@ object BallPuzzleLevels {
         "The Factory", "Eye of the Storm", "Master Maze", "Grand Tour",
     )
 
+    /** The list before the other ball games: golf, bowling, pool, hockey and pinball. */
+    private val THIRD_ORDER = listOf(
+        "Warm-up", "First Crossing", "Five in an X", "Dust Devil", "Round the Corner", "Windmill",
+        "Bumpers", "Open Sesame", "Black Ice", "Trapdoors", "Kick-Off", "Twin Streams", "Crosswind",
+        "S-Bend", "Wormhole", "Fortress", "Magnet Row", "Sticky Situation", "Labyrinth",
+        "Both Banks", "Rush Hour", "Twin Twisters", "Spiral", "Peekaboo", "Frozen Lake",
+        "Clockwork", "Gauntlet", "Upstream", "The Juggler", "Airlock", "Saw Teeth",
+        "Cup Final", "The Factory", "Eye of the Storm", "Master Maze", "Grand Tour",
+    )
+
     /**
      * Moves progress saved under any older list to this one. Call before reading any. When
      * the order changes again, add the list it replaces to the end of [older].
      */
     fun carryOver(store: KeyValueStore?, prefix: String) {
-        val older = listOf(FIRST_ORDER, SECOND_ORDER)
+        val older = listOf(FIRST_ORDER, SECOND_ORDER, THIRD_ORDER)
         val orders = older + listOf(ALL.map { it.name })
         for (k in 1 until orders.size) {
             val moved = orders[k - 1].map { name -> orders[k].indexOf(name).takeIf { it >= 0 } }

@@ -89,6 +89,8 @@ prototype. Paths in them have moved: the old `engine` module is now split betwee
 (`HoleMazes`) and obstacle boards (`Adventures`), mixed so neighbours never look alike.
 What can stand on a board is in `Obstacles.kt`: rivers, tornadoes, fans, ice, honey,
 windmills, sliding blocks, table-football rods, magnets, portals, holes with lids, and doors with buttons.
+Some boards borrow another ball game: table football, golf (`Hill`, sand, water), bowling
+(`Pin`, gutters), ice hockey (`Keeper`), pool and pinball (`Flipper`).
 Everything that moves is a pure function of the board's clock, so the physics and the
 picture agree and a restarted level always plays the same.
 

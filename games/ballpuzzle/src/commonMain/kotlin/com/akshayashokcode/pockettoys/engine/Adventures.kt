@@ -359,6 +359,111 @@ object Adventures {
         hint = "blue kicks you on, red kicks you back",
     )
 
+    // ── Other games with a ball and a goal ───────────────────────────────────
+
+    private val fairway = Level(
+        "Fairway",
+        listOf(deep(785f, 185f)),
+        starts = at(90f, 860f),
+        obstacles = Obstacles(
+            hills = listOf(
+                Hill(785f, 185f, 240f, steep = 750f, flat = 115f),
+                Hill(630f, 640f, 190f, steep = 1400f),
+                Hill(215f, 170f, 165f, steep = -1200f),
+            ),
+            patches = listOf(Patch(Ground.SAND, 760f, 440f, 930f, 560f), Patch(Ground.SAND, 360f, 90f, 510f, 230f)),
+            pits = listOf(Pit(200f, 370f, 480f, 560f, water = true)),
+        ),
+        floor = Floor.GOLF,
+        par = 9f,
+        hint = "roll with the slopes, then climb onto the green",
+    )
+
+    private val crazyGolf = Level(
+        "Crazy Golf",
+        listOf(deep(845f, 805f)),
+        walls = THREE_ROWS,
+        starts = at(80f, 155f),
+        checkpoints = at(870f, 320f, 90f, 640f),
+        obstacles = Obstacles(
+            hills = listOf(
+                Hill(300f, 95f, 130f, steep = 1500f), Hill(560f, 215f, 130f, steep = 1500f),
+                Hill(330f, 480f, 135f, steep = -1700f),
+                Hill(845f, 805f, 145f, steep = 1000f, flat = 55f),
+            ),
+            pits = listOf(Pit(380f, 745f, 560f, 865f, water = true), Pit(255f, 440f, 405f, 520f, water = true)),
+            spinners = listOf(Spinner(620f, 480f, 125f, 75f, arms = 4)),
+        ),
+        floor = Floor.GOLF,
+        par = 22f,
+        hint = "humps push you off, hollows pull you in",
+    )
+
+    /** Ten pins in a triangle pointing down the lane at the ball. */
+    private val RACK = listOf(
+        Pin(480f, 445f), Pin(425f, 365f), Pin(535f, 365f), Pin(370f, 285f), Pin(480f, 285f), Pin(590f, 285f),
+        Pin(315f, 205f), Pin(425f, 205f), Pin(535f, 205f), Pin(645f, 205f),
+    )
+
+    private val tenPins = Level(
+        "Ten Pins",
+        listOf(deep(480f, 85f)),
+        starts = at(480f, 860f),
+        obstacles = Obstacles(
+            pins = RACK,
+            pits = listOf(Pit(0f, 0f, 160f, S, water = false), Pit(800f, 0f, S, S, water = false)),
+        ),
+        floor = Floor.LANE,
+        par = 12f,
+        hint = "knock down all ten to open the goal, and mind the gutters",
+    )
+
+    private val powerPlay = Level(
+        "Power Play",
+        listOf(deep(885f, 480f)),
+        walls = listOf(Wall(800f, 290f, S, 306f), Wall(800f, 654f, S, 670f)),
+        traps = traps(420f, 480f, 300f, 200f, 300f, 760f),
+        starts = at(90f, 480f),
+        obstacles = Obstacles(
+            patches = listOf(Patch(Ground.ICE, 0f, 0f, S, S)),
+            keepers = listOf(Keeper(560f, 150f, 810f, speed = 120f), Keeper(775f, 352f, 608f, speed = 120f, goalie = true)),
+        ),
+        floor = Floor.RINK,
+        par = 16f,
+        hint = "they follow the ball: go one way, then shoot the other",
+    )
+
+    private val cornerPocket = Level(
+        "Corner Pocket",
+        listOf(deep(52f, 52f), deep(908f, 52f), deep(52f, 908f), deep(908f, 908f)),
+        traps = traps(480f, 45f, 480f, 915f),
+        starts = at(480f, 400f, 415f, 510f, 545f, 510f, 480f, 620f),
+        floor = Floor.BAIZE,
+        par = 20f,
+        hint = "one ball in each corner; the side pockets don't count",
+    )
+
+    private val tilt = Level(
+        "Tilt!",
+        listOf(deep(410f, 540f)),
+        walls = listOf(Wall(842f, 230f, 858f, S), Wall(346f, 490f, 362f, 606f), Wall(458f, 490f, 474f, 606f), Wall(346f, 590f, 474f, 606f)),
+        posts = listOf(
+            Post(410f, 170f, 38f, bumper = true), Post(245f, 330f, 38f, bumper = true), Post(575f, 330f, 38f, bumper = true),
+            Post(700f, 520f, 18f), Post(120f, 520f, 18f),
+        ),
+        traps = traps(410f, 905f, 60f, 905f, 780f, 905f),
+        starts = at(912f, 900f),
+        obstacles = Obstacles(
+            flippers = listOf(
+                Flipper(215f, 760f, 125f, restDeg = 25f, swingDeg = -55f),
+                Flipper(605f, 760f, 125f, restDeg = 155f, swingDeg = 55f, phase = 0.8f),
+            ),
+        ),
+        floor = Floor.ARCADE,
+        par = 14f,
+        hint = "up the lane, past the bumpers, and drop into the cup",
+    )
+
     // ── Everything ───────────────────────────────────────────────────────────
 
     private val grandTour = Level(
@@ -383,5 +488,6 @@ object Adventures {
         firstCrossing, dustDevil, windmill, blackIce, openSesame, crosswind, twinStreams, bothBanks, twinTwisters,
         wormhole, magnetRow, peekaboo, stickySituation, rushHour, juggler, upstream, clockwork, frozenLake, airlock,
         eyeOfTheStorm, factory, grandTour, kickOff, cupFinal,
+        fairway, tenPins, cornerPocket, powerPlay, tilt, crazyGolf,
     )
 }
