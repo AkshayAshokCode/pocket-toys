@@ -277,9 +277,9 @@ and how-to pages. The render test writes every screen of the flow to
 | Game | Module | Engine |
 |------|--------|--------|
 | Ball Puzzle | `games/ballpuzzle` | `engine/DexterityBoard.kt`, `Levels.kt`, `HoleMazes.kt` |
-| Ring Toss | `games/ringtoss` | `engine/ringtoss/RingTank.kt`, `RingLevel.kt` |
+| Ring Toss | `games/ringtoss` | `engine/ringtoss/RingTank.kt`, `RingLevel.kt`, `Hazards.kt`, `Expeditions.kt` |
 
-Ring Toss has 12 levels and Ball Puzzle 22, each harder than the last. Each game's
+Ring Toss has 27 levels and Ball Puzzle 22, each harder than the last. Each game's
 test suite has a `levelsGetHarder` test that scores difficulty and fails if a level is
 easier than the one before it. Progress is saved per game under a key prefix:
 
@@ -299,8 +299,18 @@ Tipping the phone moves the tank's "down", which steers the sinking rings.
   solid end to end, since only a thin peg fits through a hole.
 - Each jet runs at full power for 0.5 s, then drops to 35% while held, so tapping works
   better than holding.
-- 12 levels with taller, shorter and offset pegs, colour sorts, shelves, and fish that
-  swim across as moving obstacles. The jets stream bubbles.
+- Neither jet reaches the middle of the floor alone. Both buttons together well water up
+  there, so a ring that lands between two pegs isn't stuck.
+- The first 12 levels have taller, shorter and offset pegs, colour sorts, shelves, and fish
+  that swim across as moving obstacles. The jets stream bubbles.
+- The 15 after them (`Expeditions`) are the hard ones: currents and tides, whirlpools,
+  paddle wheels, pufferfish, jellyfish, vents that blow by themselves, pipes, sliding
+  ledges, and pegs that walk or bob. All of it is in `Hazards.kt`, as pure functions of the
+  tank's clock. Each level names a `Scene`, which only changes the colours.
+- Solving a level opens the next two, so being stuck on one doesn't end the game.
+- To add a level, put it in `Expeditions`. `SolvableTest` has a simulated player
+  (`RingPlayer`) win it with only the two buttons and up to 40° of tilt, and prints how
+  long it took: the yardstick for where it goes in the order.
 - Debug launch: `adb shell am start -n com.akshayashokcode.pockettoys.ringtoss/.MainActivity`.
 
 ### Hole Maze levels (inside Ball Puzzle)

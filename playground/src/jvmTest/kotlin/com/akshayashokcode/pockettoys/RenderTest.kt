@@ -336,7 +336,12 @@ class RenderTest {
 
     @Test
     fun ringTossAllocatesNothingPerFrame() {
-        val tank = com.akshayashokcode.pockettoys.engine.ringtoss.RingTank(level = com.akshayashokcode.pockettoys.engine.ringtoss.RingLevels.ALL.last())
+        // The last basic tank, and enough others to have one of everything in the water.
+        for (name in listOf("Deep Reef", "Eruption", "Maelstrom", "Jelly Disco", "Clockwork", "The Pipe")) ringTossAllocations(name)
+    }
+
+    private fun ringTossAllocations(name: String) {
+        val tank = com.akshayashokcode.pockettoys.engine.ringtoss.RingTank(level = RingLevels.ALL.first { it.name == name })
         val bubbles = com.akshayashokcode.pockettoys.ringtoss.Bubbles()
         var frame = 0
         fun run(n: Int) = repeat(n) {
@@ -350,8 +355,8 @@ class RenderTest {
         val before = allocatedBytes()
         run(1000)
         val perFrame = (allocatedBytes() - before) / 1000.0
-        println("ring toss physics + bubbles: $perFrame bytes/frame")
-        assertTrue(perFrame < 1.0, "ring toss allocates $perFrame bytes per frame")
+        println("$name physics + bubbles: $perFrame bytes/frame")
+        assertTrue(perFrame < 1.0, "$name allocates $perFrame bytes per frame")
     }
 
     @Test

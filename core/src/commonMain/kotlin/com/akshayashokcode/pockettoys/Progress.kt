@@ -36,11 +36,15 @@ class Progress(
     fun isOpen(index: Int) = index <= unlocked
 
     /** Best time in seconds, or null if never solved. */
-    fun best(index: Int): Float? = get(best_(index))
+    fun best(index: Int): Float? = get(best_(index))?.takeIf { it > 0f }
 
-    /** Records a solve; opens the next level. Returns true for a new best time. */
-    fun solved(index: Int, seconds: Float): Boolean {
-        if (index + 1 > (get(UNLOCKED)?.toInt() ?: 0) && index + 1 < count) put(UNLOCKED, (index + 1).toFloat())
+    /**
+     * Records a solve and opens the next level, or the next [opens]: with two open, a
+     * player stuck on one has another to try. Returns true for a new best time.
+     */
+    fun solved(index: Int, seconds: Float, opens: Int = 1): Boolean {
+        val next = (index + opens).coerceAtMost(count - 1)
+        if (next > (get(UNLOCKED)?.toInt() ?: 0)) put(UNLOCKED, next.toFloat())
         val old = best(index)
         val isBest = old == null || seconds < old
         if (isBest) put(best_(index), seconds)

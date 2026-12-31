@@ -6,7 +6,8 @@ import kotlin.random.Random
 /** Star times for a tank, from what's in it. A first guess; tune from real play. */
 object RingTargets {
     fun of(level: RingLevel): Targets = Targets.around(
-        5f + 5f * level.rings.size + (if (level.sorts) 5f else 0f) + 4f * level.fish.size + 3f * level.shelves.size,
+        5f + 5f * level.rings.size + (if (level.sorts) 5f else 0f) + 4f * level.fish.size + 3f * level.shelves.size +
+            7f * level.hazards,
     )
 }
 

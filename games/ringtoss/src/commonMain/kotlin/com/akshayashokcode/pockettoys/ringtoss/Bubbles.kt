@@ -34,6 +34,21 @@ class Bubbles(private val capacity: Int = 240, private val random: Random = Rand
                 )
             }
         }
+        // Vents: a simmer before they blow, then a column.
+        val geysers = tank.level.geysers
+        for (k in geysers.indices) {
+            val g = geysers[k]
+            val p = g.powerAt(tank.clock)
+            val rate = g.rumbleAt(tank.clock) * 22f + p * JET_RATE * 1.3f
+            var due = rate * dt + random.nextFloat()
+            while (due >= 1f) {
+                due -= 1f
+                spawn(
+                    g.x + (random.nextFloat() - 0.5f) * 40f, RingTank.NOZZLE_Y - 14f, 3f + random.nextFloat() * (5f + 9f * p),
+                    (random.nextFloat() - 0.5f) * 90f, -(120f + 1000f * p * random.nextFloat()),
+                )
+            }
+        }
         if (random.nextFloat() < dt * 0.8f) {
             spawn(40f + random.nextFloat() * (RingTank.WIDTH - 80f), RingTank.HEIGHT - 4f, 2.5f + random.nextFloat() * 4f, 0f, -60f)
         }
