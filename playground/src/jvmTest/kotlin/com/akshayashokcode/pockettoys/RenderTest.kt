@@ -218,13 +218,13 @@ class RenderTest {
         shot("ball-complete", 80) {
             Box {
                 BallPuzzleStyle.backdrop()
-                CompleteCard(u, BallPuzzleStyle, "SOLVED!", 12.3f, 12.3f, true, 3, goalText(Targets(13f, 26f), 12.3f), "Unlocked: Brass!", "NEXT", onRetry = {}, onNext = {})
+                CompleteCard(u, BallPuzzleStyle, "SOLVED!", 12.3f, 12.3f, true, 3, goalText(Targets(13f, 26f), 3), "Unlocked: Brass!", "NEXT", onRetry = {}, onNext = {})
             }
         }
         shot("ring-complete", 80) {
             Box {
                 RingTossStyle.backdrop()
-                CompleteCard(u, RingTossStyle, "DAILY DONE!", 21.7f, 18.2f, false, 2, goalText(Targets(15f, 30f), 18.2f), "Streak: 4 days", "DONE", onRetry = {}, onNext = {})
+                CompleteCard(u, RingTossStyle, "DAILY DONE!", 21.7f, 18.2f, false, 2, goalText(Targets(15f, 30f), 2), "Streak: 4 days", "DONE", onRetry = {}, onNext = {})
             }
         }
         // A player a few days in: levels solved, a streak going, stars to spend.

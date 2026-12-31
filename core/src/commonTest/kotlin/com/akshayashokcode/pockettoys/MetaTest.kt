@@ -23,9 +23,83 @@ class MetaTest {
         assertEquals(3, t.stars(12f))
         assertEquals(2, t.stars(20f))
         assertEquals(1, t.stars(30f))
-        assertEquals(24f, t.nextGoal(30f))
-        assertEquals(12f, t.nextGoal(20f))
-        assertNull(t.nextGoal(5f))
+        assertEquals(24f, t.nextGoal(1))
+        assertEquals(12f, t.nextGoal(2))
+        assertNull(t.nextGoal(3))
+    }
+
+    @Test
+    fun starsAgreeWithTheTimeOnScreen() {
+        val t = Targets(12f, 24f)
+        // The clock shows whole tenths: this reads "12.0 s".
+        assertEquals(3, t.stars(12.08f))
+        assertEquals(2, t.stars(12.11f))
+        assertEquals(1, t.stars(24.2f))
+    }
+
+    @Test
+    fun aFallCostsTheThirdStarForThatRunOnly() {
+        val t = Targets(12f, 24f, falls = true)
+        assertEquals(2, t.stars(5f, fell = true))
+        assertEquals(2, t.stars(20f, fell = true))
+        assertEquals(1, t.stars(30f, fell = true), "time still decides between two and one")
+        val store = MapStore()
+        val p = Progress(store, 3, prefix = "x.")
+        fun run(seconds: Float, fell: Boolean) = p.solved(0, seconds, t.stars(seconds, fell), t, opens = 2)
+        run(5f, fell = true)
+        assertEquals(2, p.stars(0, t), "quick, but not clean")
+        // Slower and clean: the stars go up, the best time stays.
+        assertFalse(run(11f, fell = false))
+        assertEquals(3, p.stars(0, t))
+        assertEquals(5f, p.best(0))
+        run(4f, fell = true)
+        assertEquals(3, Progress(store, 3, prefix = "x.").stars(0, t), "never taken away")
+        assertEquals(3, totalStars(p, List(3) { t }, 0))
+    }
+
+    @Test
+    fun starsFromBeforeTheyWereSavedAreKept() {
+        val t = Targets(12f, 24f, falls = true)
+        val store = MapStore().apply { map["x.best.0"] = 9f }
+        val p = Progress(store, 3, prefix = "x.")
+        assertEquals(3, p.stars(0, t))
+        p.solved(0, 8f, t.stars(8f, fell = true), t, opens = 2)
+        assertEquals(3, p.stars(0, t))
+    }
+
+    @Test
+    fun starsMoveWithTheirLevels() {
+        val t = Targets(12f, 24f, falls = true)
+        val store = MapStore()
+        Progress(store, 3, prefix = "x.").solved(0, 5f, 2, t, opens = 1)
+        Progress.rearrange(store, "x.", order = 2, moved = listOf(2, 0, 1))
+        val p = Progress(store, 3, prefix = "x.")
+        assertEquals(2, p.stars(2, t))
+        assertEquals(0, p.stars(0, t))
+    }
+
+    @Test
+    fun solvingMovesOnButReplayingDoesNot() {
+        val store = MapStore()
+        val p = Progress(store, 3, prefix = "x.")
+        assertTrue(p.isOpen(0))
+        assertFalse(p.isOpen(1), "the second level is locked until the first is solved")
+        p.solved(0, 9f)
+        assertTrue(p.isOpen(1))
+        assertFalse(p.isOpen(2))
+        assertEquals(1, Progress(store, 3, prefix = "x.").current, "a fresh launch continues at the next level")
+        // Going back to better a time stays there, and never locks anything or loses a best time.
+        p.current = 0
+        assertFalse(p.solved(0, 12f))
+        assertEquals(0, p.current)
+        assertEquals(9f, p.best(0))
+        assertEquals(1, p.unlocked)
+        p.current = 2
+        assertEquals(1, p.current, "a locked level can't be current")
+        p.solved(1, 5f)
+        p.current = 2
+        p.solved(2, 5f)
+        assertEquals(2, p.current, "nothing after the last level")
     }
 
     @Test

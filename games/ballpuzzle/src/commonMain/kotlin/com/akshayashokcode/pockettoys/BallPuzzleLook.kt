@@ -282,7 +282,7 @@ val BallPuzzleHowTo = listOf(
             toy(HOLES, balls)
         }
     },
-    HowToPage("Mind the holes", "In the mazes, roll past every flag in order.\nThey turn green, then the goal opens.") { m ->
+    HowToPage("Mind the holes", "Pass every flag in order to open the goal.\nA fall costs you the third star.") { m ->
         val t by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(4000, easing = LinearEasing)))
         Canvas(m) {
             val path = floatArrayOf(0.12f, 0.2f, 0.88f, 0.2f, 0.88f, 0.8f, 0.3f, 0.8f)

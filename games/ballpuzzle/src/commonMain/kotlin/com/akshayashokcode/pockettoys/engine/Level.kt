@@ -39,6 +39,9 @@ class Level(
 ) {
     val ballCount: Int get() = holes.size
 
+    /** Whether a ball can be lost here: down a hole, with or without a lid, or into a pond or gutter. */
+    val canFall: Boolean get() = traps.isNotEmpty() || obstacles.blinkers.isNotEmpty() || obstacles.pits.isNotEmpty()
+
     init {
         require(starts == null || starts.size == ballCount * 2) { "$name: one start per ball" }
     }

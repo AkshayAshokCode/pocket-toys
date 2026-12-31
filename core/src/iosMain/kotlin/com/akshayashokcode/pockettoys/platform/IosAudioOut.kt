@@ -7,13 +7,18 @@ import kotlinx.cinterop.pointed
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import platform.AVFAudio.AVAudioEngine
+import platform.AVFAudio.AVAudioEngineConfigurationChangeNotification
 import platform.AVFAudio.AVAudioFormat
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryAmbient
+import platform.AVFAudio.AVAudioSessionInterruptionNotification
 import platform.AVFAudio.AVAudioSourceNode
 import platform.AVFAudio.sampleRate
 import platform.AVFAudio.setActive
 import platform.AVFAudio.setPreferredIOBufferDuration
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
 
 /**
  * Low-latency mono float output through AVAudioEngine. A source node's render block,
@@ -28,12 +33,18 @@ class IosAudioOut : AudioOut {
     private var node: AVAudioSourceNode? = null
     private var renderer: AudioRenderer? = null
     private val scratch = FloatArray(MAX_FRAMES)
+    private var wanted = false
 
     init {
         session.setCategory(AVAudioSessionCategoryAmbient, error = null)
         session.setPreferredIOBufferDuration(0.005, error = null) // ~240 frames at 48 kHz
         session.setActive(true, error = null)
         sampleRate = session.sampleRate.toInt().takeIf { it > 0 } ?: 48_000
+        // iOS stops the engine for a phone call or alarm, and when headphones come or go, and
+        // leaves starting it again to the app.
+        for (name in listOf(AVAudioSessionInterruptionNotification, AVAudioEngineConfigurationChangeNotification, UIApplicationDidBecomeActiveNotification)) {
+            NSNotificationCenter.defaultCenter.addObserverForName(name, `object` = null, queue = NSOperationQueue.mainQueue) { revive() }
+        }
     }
 
     override fun setRenderer(renderer: AudioRenderer) {
@@ -60,11 +71,21 @@ class IosAudioOut : AudioOut {
             engine.connect(source, to = engine.mainMixerNode, format = format)
             node = source
         }
+        wanted = true
+        engine.prepare()
+        engine.startAndReturnError(null)
+    }
+
+    /** Starts the sound again if something other than [stop] ended it. During a call this fails, and the next notice tries again. */
+    private fun revive() {
+        if (!wanted || engine.running) return
+        session.setActive(true, error = null)
         engine.prepare()
         engine.startAndReturnError(null)
     }
 
     override fun stop() {
+        wanted = false
         engine.pause()
     }
 

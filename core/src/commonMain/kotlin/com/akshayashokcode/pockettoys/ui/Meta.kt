@@ -116,7 +116,7 @@ fun DailyScreen(
                 } else {
                     Label("Best ${seconds(best)}", u.sp(40f), style.onPanel, FontWeight.ExtraBold)
                 }
-                Label(goalText(targets, best), u.sp(32f), style.onPanelSoft, FontWeight.SemiBold)
+                Label(goalText(targets, record.stars(today)), u.sp(32f), style.onPanelSoft, FontWeight.SemiBold)
             }
             Spacer(Modifier.height(u.dp(30f)))
             Label("New puzzle in ${countdown(left.intValue)}", u.sp(36f), style.ink, FontWeight.Bold)
@@ -149,12 +149,11 @@ private fun WeekStrip(u: Units, style: AppStyle, record: DailyRecord) {
     }
 }
 
-/** What earns the next star: "3 ★ within 12 s". */
-fun goalText(targets: Targets, best: Float?): String {
-    if (best == null) return "3 ★ within ${targets.three.toInt()} s"
-    val goal = targets.nextGoal(best) ?: return "All three stars!"
-    val n = targets.stars(best) + 1
-    return "$n ★ within ${goal.toInt()} s"
+/** What earns the next star after [stars]: "3 ★ within 12 s", and "no falls" where a ball can be lost. */
+fun goalText(targets: Targets, stars: Int): String {
+    val goal = (if (stars == 0) targets.three else targets.nextGoal(stars)) ?: return "All three stars!"
+    val n = if (stars == 0) 3 else stars + 1
+    return "$n ★ within ${goal.toInt()} s" + if (n == 3 && targets.falls) ", no falls" else ""
 }
 
 private fun countdown(s: Int): String {
@@ -263,15 +262,11 @@ private fun ItemTile(
 
 /**
  * While playing: the stars still in reach and the time to beat for them, e.g. ★★★ 12 s.
- * Drops a star as each target passes.
+ * Drops a star as each target passes, and the third at once if a ball [fell].
  */
 @Composable
-fun TargetBadge(targets: Targets, elapsed: Float, u: Units, style: AppStyle) {
-    val n = when {
-        elapsed <= targets.three -> 3
-        elapsed <= targets.two -> 2
-        else -> 1
-    }
+fun TargetBadge(targets: Targets, elapsed: Float, u: Units, style: AppStyle, fell: Boolean = false) {
+    val n = targets.stars(elapsed, fell)
     val goal = when (n) {
         3 -> targets.three
         2 -> targets.two

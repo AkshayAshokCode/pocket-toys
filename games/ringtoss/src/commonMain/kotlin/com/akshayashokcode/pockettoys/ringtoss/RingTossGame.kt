@@ -50,6 +50,7 @@ import com.akshayashokcode.pockettoys.ui.PlayBar
 import com.akshayashokcode.pockettoys.audio.Mixer
 import com.akshayashokcode.pockettoys.engine.Tuning
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingEvents
+import com.akshayashokcode.pockettoys.engine.ringtoss.RingLevel
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingLevels
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingTank
 import com.akshayashokcode.pockettoys.platform.PlatformServices
@@ -93,7 +94,8 @@ private class RingLoop(
     private val sample = SensorSample()
 
     val onFrame: (Long) -> Unit = { now ->
-        val dt = if (last == 0L) 0f else min((now - last) / 1e9f, 0.1f)
+        // The clock and the rings stand still while the level list covers them.
+        val dt = if (last == 0L || hud.pickerOpen.value) 0f else min((now - last) / 1e9f, 0.1f)
         last = now
         val source = if (services.touchTilt) null else services.tilt
         if (source != null && source.read(sample)) tank.setGravity(sample.gx, sample.gy) else tank.setGravity(0f, 9.8f)
@@ -120,11 +122,11 @@ fun RingTossGame(
     onExit: (() -> Unit)? = null,
     /** The level list, or one day's daily puzzle. */
     session: Session = Session(-1),
+    levels: List<RingLevel> = RingLevels.ALL,
 ) {
     val store = services.store
     val prefix = "rings."
     val daily = session.isDaily
-    val levels = RingLevels.ALL
     // A daily is a one-tank list of its own; its record is kept apart from the levels'.
     val playLevels = remember { if (daily) listOf(DailyTanks.level(session.dailyDay)) else levels }
     val targets = remember { playLevels.map { RingTargets.of(it) } }
@@ -238,7 +240,7 @@ fun RingTossGame(
                         PlayBar(
                             u, style, index + 1, lv.name, onExit,
                             onRestart = { play(hud.levelIndex.intValue) },
-                            onLevels = if (daily) null else ({ hud.pickerOpen.value = true }),
+                            onLevels = if (daily) null else ({ tank.releaseJets(); hud.pickerOpen.value = true }),
                             caption = if (daily) "DAILY #${Days.number(session.dailyDay)}" else "LEVEL ${index + 1}",
                         )
                         val tenths = hud.tenths.intValue
@@ -267,7 +269,7 @@ fun RingTossGame(
                 CompleteCard(
                     u, style, if (daily) "DAILY DONE!" else "ALL RINGS ON!", solved, best, hud.newBest.value,
                     stars = t.stars(solved),
-                    goal = goalText(t, best),
+                    goal = goalText(t, t.stars(best)),
                     note = when {
                         unlocked.isNotEmpty() -> "Unlocked: $unlocked!"
                         record != null -> "Streak: ${record.streak} ${if (record.streak == 1) "day" else "days"}"

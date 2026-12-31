@@ -139,8 +139,8 @@ class Feedback(
         winStep = 1
     }
 
-    /** Once per frame: the rolling sound and the rest of the win pattern. Allocates nothing. */
-    fun update(board: DexterityBoard) {
+    /** Once per frame: the rolling sound (silent while [paused]) and the rest of the win pattern. Allocates nothing. */
+    fun update(board: DexterityBoard, paused: Boolean = false) {
         // Rolling follows the fastest free ball (loudness) and the average speed (brightness).
         var fastest = 0f
         var total = 0f
@@ -157,7 +157,7 @@ class Feedback(
         val rollSpeed = (total / maxOf(moving, 1) / 1100f).coerceIn(0f, 1f)
         // Quiet below a gentle roll, then rises smoothly: slow drifts stay silent.
         val amount = ((rollAmount - 0.06f) / 0.94f).coerceIn(0f, 1f)
-        val target = amount.pow(1.6f) * rollLevel * tuning.rollVolume * tuning.sfxVolume
+        val target = amount.pow(1.6f) * rollLevel * tuning.rollVolume * tuning.sfxVolume * (if (paused) 0f else 1f)
         sound?.setRoll(target, rollLowHz + (rollHighHz - rollLowHz) * rollSpeed)
 
         // Win: three pulses, 110 ms apart, the last one longer.
