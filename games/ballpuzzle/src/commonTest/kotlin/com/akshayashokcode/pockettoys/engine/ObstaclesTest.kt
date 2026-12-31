@@ -149,6 +149,27 @@ class ObstaclesTest {
         assertTrue(c.balls[0].x > 500f, "shoved: x = ${c.balls[0].x}")
     }
 
+    @Test
+    fun footballersBlockABallAndKickItTheirWay() {
+        fun kicked(facing: Float, from: Float): Float {
+            val rod = FoosballRod(480f, men = 1, spacing = 0f, slide = 0f, period = 4f, facing = facing, kickEvery = 3f)
+            val b = board(Obstacles(rods = listOf(rod)), from, 480f)
+            tilt.set(0f)
+            b.run(0.9f)
+            return b.balls[0].x
+        }
+        assertTrue(kicked(-1f, 435f) < 330f, "red sends it back")
+        assertTrue(kicked(1f, 525f) > 630f, "blue sends it on")
+        // Between kicks a player is simply in the way, and beside him there is room.
+        val rod = FoosballRod(480f, men = 1, spacing = 0f, slide = 0f, period = 4f, kickEvery = 100f, kickPhase = 2f)
+        for ((y, through) in listOf(480f to false, 600f to true)) {
+            val b = board(Obstacles(rods = listOf(rod)), 300f, y)
+            tilt.set(3f, 0f)
+            b.run(1.5f)
+            assertEquals(through, b.balls[0].x > 520f, "at y = $y")
+        }
+    }
+
     /** A minute of wild tilting on every board: nothing leaves the board, breaks, or gets through a wall. */
     @Test
     fun nothingEscapesHoweverWildTheTilting() {
@@ -184,12 +205,13 @@ class ObstaclesTest {
     @Test
     fun neighbouringLevelsNeverRepeatThemselves() {
         val all = BallPuzzleLevels.ALL
-        assertEquals(34, all.size)
+        assertEquals(36, all.size)
         assertEquals(all.size, all.map { it.name }.toSet().size)
         assertTrue(Adventures.ALL.all { it in all }, "every obstacle board is in the list")
         for ((a, b) in all.zipWithNext()) {
             assertFalse(a.guide != null && b.guide != null, "${a.name} and ${b.name}: two painted mazes in a row")
             assertFalse(a.obstacles.tornadoes.isNotEmpty() && b.obstacles.tornadoes.isNotEmpty() && b !== all.last(), "${a.name}, ${b.name}: two storms in a row")
+            assertFalse(a.obstacles.rods.isNotEmpty() && b.obstacles.rods.isNotEmpty(), "${a.name}, ${b.name}: two matches in a row")
             assertFalse(a.obstacles.rivers.isNotEmpty() && b.obstacles.rivers.isNotEmpty(), "${a.name}, ${b.name}: two rivers in a row")
         }
         assertTrue(Adventures.ALL.all { it.hint.isNotEmpty() })
@@ -222,6 +244,20 @@ class ObstaclesTest {
         val fresh = MapStore()
         BallPuzzleLevels.carryOver(fresh, "ball.")
         assertEquals(0, Progress(fresh, 34, prefix = "ball.").unlocked)
+    }
+
+    @Test
+    fun progressFromTheListBeforeTableFootballMovesToo() {
+        val store = MapStore()
+        // Order 2: Twin Streams was the 11th level.
+        store.m += mapOf("ball.progress.order" to 2f, "ball.progress.unlocked" to 12f, "ball.best.9" to 8f, "ball.best.10" to 6f)
+        BallPuzzleLevels.carryOver(store, "ball.")
+        val p = Progress(store, BallPuzzleLevels.ALL.size, prefix = "ball.")
+        fun index(name: String) = BallPuzzleLevels.ALL.indexOfFirst { it.name == name }
+        assertEquals(8f, p.best(index("Trapdoors")))
+        assertEquals(6f, p.best(index("Twin Streams")))
+        assertNull(p.best(index("Kick-Off")))
+        assertEquals(index("Twin Streams") + 2, p.unlocked)
     }
 
     @Test

@@ -192,8 +192,66 @@ class Door(val wall: Wall, val buttonX: Float, val buttonY: Float) {
     }
 }
 
+/**
+ * A table-football rod across the board at [x]: [men] players [spacing] apart, sliding
+ * [slide] either way along it. Every [kickEvery] seconds they draw back and kick toward
+ * their [facing]: -1 sends the ball back to the left, +1 helps it on to the right.
+ */
+class FoosballRod(
+    val x: Float,
+    val men: Int,
+    val spacing: Float,
+    val slide: Float,
+    val period: Float,
+    val phase: Float = 0f,
+    val facing: Float = -1f,
+    val kickEvery: Float = 2.6f,
+    val kickPhase: Float = 0f,
+) {
+    /** How far the rod has slid, and how fast it is sliding. */
+    fun offset(clock: Float) = slide * sin((clock + phase) / period * TAU)
+    fun slideSpeed(clock: Float) = slide * cos((clock + phase) / period * TAU) * TAU / period
+
+    /** Where player [man] stands along the rod. */
+    fun manY(clock: Float, man: Int) = DexterityBoard.CENTER + (man - (men - 1) / 2f) * spacing + offset(clock)
+
+    /** How far the feet have swung from under the rod: a slow draw back, a sharp kick, and down again. */
+    fun foot(clock: Float): Float {
+        val t = kickTime(clock)
+        return facing * when {
+            t < DRAW -> -BACK * t / DRAW
+            t < DRAW + STRIKE -> -BACK + (BACK + KICK) * (t - DRAW) / STRIKE
+            t < DRAW + STRIKE + SETTLE -> KICK * (1f - (t - DRAW - STRIKE) / SETTLE)
+            else -> 0f
+        }
+    }
+
+    fun footSpeed(clock: Float): Float {
+        val t = kickTime(clock)
+        return facing * when {
+            t < DRAW -> -BACK / DRAW
+            t < DRAW + STRIKE -> (BACK + KICK) / STRIKE
+            t < DRAW + STRIKE + SETTLE -> -KICK / SETTLE
+            else -> 0f
+        }
+    }
+
+    private fun kickTime(clock: Float) = fraction((clock + kickPhase) / kickEvery) * kickEvery
+
+    companion object {
+        /** Half a foot's size, across the rod and along it. */
+        const val HALF_X = 12f
+        const val HALF_Y = 25f
+        const val BACK = 16f
+        const val KICK = 38f
+        private const val DRAW = 0.4f
+        private const val STRIKE = 0.08f
+        private const val SETTLE = 0.3f
+    }
+}
+
 /** The look of the board's floor. */
-enum class Floor { CARD, MEADOW, DESERT, SNOW, WORKSHOP, NIGHT }
+enum class Floor { CARD, MEADOW, DESERT, SNOW, WORKSHOP, NIGHT, PITCH }
 
 /** Everything on a board that moves, pushes or opens. */
 class Obstacles(
@@ -207,14 +265,15 @@ class Obstacles(
     val portals: List<Portal> = emptyList(),
     val blinkers: List<Blinker> = emptyList(),
     val doors: List<Door> = emptyList(),
+    val rods: List<FoosballRod> = emptyList(),
 ) {
     /** Whether anything here changes how a ball rolls, as opposed to what it bumps into. */
     val hasFields = rivers.isNotEmpty() || fans.isNotEmpty() || patches.isNotEmpty() || tornadoes.isNotEmpty() || magnets.isNotEmpty()
-    val hasSolids = spinners.isNotEmpty() || sliders.isNotEmpty() || magnets.isNotEmpty() || doors.isNotEmpty()
+    val hasSolids = spinners.isNotEmpty() || sliders.isNotEmpty() || magnets.isNotEmpty() || doors.isNotEmpty() || rods.isNotEmpty()
 
     /** How many different kinds are here. */
     val kinds: Int
-        get() = listOf(rivers, fans, patches, tornadoes, spinners, sliders, magnets, portals, blinkers, doors).count { it.isNotEmpty() }
+        get() = listOf(rivers, fans, patches, tornadoes, spinners, sliders, magnets, portals, blinkers, doors, rods).count { it.isNotEmpty() }
 
     companion object {
         val None = Obstacles()

@@ -233,6 +233,7 @@ class DexterityBoard(
             if (dist(px, py, p.ax, p.ay) < Portal.RADIUS + r * 1.5f || dist(px, py, p.bx, p.by) < Portal.RADIUS + r * 1.5f) return false
         }
         for (k in o.blinkers) if (dist(px, py, k.x, k.y) < TRAP_RADIUS + r * 2f) return false
+        for (k in o.rods) if (kotlin.math.abs(px - k.x) < FoosballRod.HALF_X + FoosballRod.KICK + r * 1.3f) return false
         for (d in o.doors) if (rectDist(px, py, d.wall.left, d.wall.top, d.wall.right, d.wall.bottom) < r * 1.5f) return false
         return true
     }
@@ -527,7 +528,7 @@ class DexterityBoard(
         }
     }
 
-    /** Windmill arms, sliding blocks, magnets and shut doors. */
+    /** Windmill arms, sliding blocks, magnets, shut doors and table-football players. */
     private fun collideMovers() {
         val o = obstacles
         for (i in 0 until balls.size) {
@@ -559,6 +560,20 @@ class DexterityBoard(
                     // The nearest point along the arm, and how fast the arm sweeps there.
                     val t = ((b.x - s.x) * ux + (b.y - s.y) * uy).coerceIn(0f, s.length)
                     impact = maxOf(impact, hitRound(b, s.x + ux * t, s.y + uy * t, Spinner.HALF, -uy * t * s.omega, ux * t * s.omega))
+                }
+            }
+            for (k in 0 until o.rods.size) {
+                val rod = o.rods[k]
+                val x = rod.x + rod.foot(clock)
+                if (kotlin.math.abs(b.x - x) > BALL_RADIUS + FoosballRod.HALF_X) continue
+                val kick = rod.footSpeed(clock)
+                val slide = rod.slideSpeed(clock)
+                for (man in 0 until rod.men) {
+                    val y = rod.manY(clock, man)
+                    val hit = hitRect(
+                        b, x - FoosballRod.HALF_X, y - FoosballRod.HALF_Y, x + FoosballRod.HALF_X, y + FoosballRod.HALF_Y, kick, slide,
+                    )
+                    if (hit > 40f) events.postHit((hit / 1200f).coerceIn(0f, 1f), false)
                 }
             }
             if (impact > 40f) events.wallHit((impact / 1500f).coerceIn(0f, 1f))

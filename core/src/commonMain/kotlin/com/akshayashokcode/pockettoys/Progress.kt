@@ -68,12 +68,12 @@ class Progress(
         /**
          * Call before reading progress once a game's list of levels has been reordered.
          * [moved] says where each level of the old list is now, or null if it's gone. Best
-         * times move with their levels, everything up to the furthest solved one stays
-         * open, and play picks up at the first unsolved. Does its work once per [order].
+         * times move with their levels, everything up to [opens] past the furthest solved
+         * one is open, and play picks up at the first unsolved. Does its work once per [order].
          */
-        fun rearrange(store: KeyValueStore?, prefix: String, order: Int, moved: List<Int?>) {
+        fun rearrange(store: KeyValueStore?, prefix: String, order: Int, moved: List<Int?>, opens: Int = 1) {
             if (store == null || (store.getFloat(prefix + ORDER) ?: 1f) >= order) return
-            val old = moved.indices.map { store.getFloat(prefix + best_(it)) }
+            val old = moved.indices.map { store.getFloat(prefix + best_(it))?.takeIf { t -> t > 0f } }
             if (store.getFloat(prefix + UNLOCKED) != null || old.any { it != null }) {
                 val times = HashMap<Int, Float>()
                 for ((i, to) in moved.withIndex()) {
@@ -84,7 +84,7 @@ class Progress(
                 for (i in 0..maxOf(moved.lastIndex, times.keys.maxOrNull() ?: 0)) {
                     store.putFloat(prefix + best_(i), times[i] ?: 0f)
                 }
-                val open = (times.keys.maxOrNull() ?: -1) + 1
+                val open = times.keys.maxOrNull()?.plus(opens) ?: 0
                 store.putFloat(prefix + UNLOCKED, open.toFloat())
                 store.putFloat(prefix + CURRENT, ((0..open).firstOrNull { it !in times } ?: open).toFloat())
             }

@@ -88,15 +88,15 @@ prototype. Paths in them have moved: the old `engine` module is now split betwee
 `BallPuzzleLevels` is the running order: dimple puzzles (`Levels`), painted hole mazes
 (`HoleMazes`) and obstacle boards (`Adventures`), mixed so neighbours never look alike.
 What can stand on a board is in `Obstacles.kt`: rivers, tornadoes, fans, ice, honey,
-windmills, sliding blocks, magnets, portals, holes with lids, and doors with buttons.
+windmills, sliding blocks, table-football rods, magnets, portals, holes with lids, and doors with buttons.
 Everything that moves is a pure function of the board's clock, so the physics and the
 picture agree and a restarted level always plays the same.
 
 To add a level, put it in `Adventures` and its name in `BallPuzzleLevels`. `SolvableTest`
 then has a simulated player (`AutoPlayer`) solve it, and prints how often an unsteady
 player is thrown back, which is the yardstick for where it goes in the order. When the
-order changes after a release, raise the order number in `BallPuzzleLevels.carryOver` so
-best times move with their levels.
+order changes, add the old list to `BallPuzzleLevels.carryOver` so best times move with
+their levels.
 
 ## Golden tests
 

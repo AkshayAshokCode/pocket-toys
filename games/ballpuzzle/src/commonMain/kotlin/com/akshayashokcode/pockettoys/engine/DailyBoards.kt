@@ -60,7 +60,7 @@ object DailyBoards {
     private fun board(r: Random): Level {
         if (r.nextInt(3) > 0) {
             // Two in three have something that moves. Deal again until nothing crowds a dimple.
-            val kind = r.nextInt(6)
+            val kind = r.nextInt(7)
             repeat(200) {
                 val level = moving(r, kind)
                 val b = DexterityBoard(Tuning(), FixedTilt(), random = Random(1), level = level)
@@ -90,6 +90,9 @@ object DailyBoards {
             )))
             4 -> Level("Magnet Day", holes, floor = Floor.WORKSHOP, obstacles = Obstacles(magnets = listOf(
                 Magnet(mid, 300f + r.nextFloat() * 60f, period = 3.4f), Magnet(DexterityBoard.SIZE - mid, 620f + r.nextFloat() * 60f, period = 3.4f, phase = 1.7f),
+            )))
+            5 -> Level("Match Day", holes, floor = Floor.PITCH, obstacles = Obstacles(rods = listOf(
+                FoosballRod(mid, men = 4, spacing = 220f, slide = 100f, period = 4f + r.nextFloat(), facing = way),
             )))
             else -> Level("Lid Day", holes, floor = Floor.CARD, obstacles = Obstacles(blinkers = List(4) { k ->
                 Blinker(260f + 440f * (k % 2) + jitter(r), 260f + 440f * (k / 2) + jitter(r), phase = 0.75f * k)

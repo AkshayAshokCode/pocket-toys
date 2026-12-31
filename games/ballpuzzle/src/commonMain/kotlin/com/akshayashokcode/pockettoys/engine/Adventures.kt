@@ -324,6 +324,41 @@ object Adventures {
         hint = "find the button behind the portal",
     )
 
+    // ── Table football ───────────────────────────────────────────────────────
+
+    private val kickOff = Level(
+        "Kick-Off",
+        listOf(deep(880f, 480f)),
+        starts = at(90f, 480f),
+        obstacles = Obstacles(
+            rods = listOf(
+                FoosballRod(330f, men = 3, spacing = 280f, slide = 150f, period = 5f, kickEvery = 3f),
+                FoosballRod(630f, men = 4, spacing = 220f, slide = 100f, period = 4.2f, kickEvery = 2.6f, kickPhase = 1.2f),
+            ),
+        ),
+        floor = Floor.PITCH,
+        par = 9f,
+        hint = "slip between the players before they kick you back",
+    )
+
+    private val cupFinal = Level(
+        "Cup Final",
+        listOf(deep(885f, 480f)),
+        traps = traps(65f, 250f, 65f, 710f, 310f, 60f, 310f, 300f, 310f, 660f, 310f, 900f, 490f, 160f, 490f, 480f, 490f, 800f, 670f, 60f, 670f, 330f, 670f, 630f, 670f, 900f),
+        starts = at(75f, 480f),
+        obstacles = Obstacles(
+            rods = listOf(
+                FoosballRod(220f, men = 4, spacing = 220f, slide = 100f, period = 3.6f, kickEvery = 2.4f),
+                FoosballRod(400f, men = 5, spacing = 170f, slide = 100f, period = 4.4f, phase = 1f, facing = 1f, kickEvery = 2f),
+                FoosballRod(580f, men = 5, spacing = 170f, slide = 100f, period = 3.8f, phase = 2f, kickEvery = 2.2f, kickPhase = 0.7f),
+                FoosballRod(755f, men = 4, spacing = 220f, slide = 100f, period = 3f, kickEvery = 2f, kickPhase = 1.3f),
+            ),
+        ),
+        floor = Floor.PITCH,
+        par = 18f,
+        hint = "blue kicks you on, red kicks you back",
+    )
+
     // ── Everything ───────────────────────────────────────────────────────────
 
     private val grandTour = Level(
@@ -347,6 +382,6 @@ object Adventures {
     val ALL: List<Level> = listOf(
         firstCrossing, dustDevil, windmill, blackIce, openSesame, crosswind, twinStreams, bothBanks, twinTwisters,
         wormhole, magnetRow, peekaboo, stickySituation, rushHour, juggler, upstream, clockwork, frozenLake, airlock,
-        eyeOfTheStorm, factory, grandTour,
+        eyeOfTheStorm, factory, grandTour, kickOff, cupFinal,
     )
 }

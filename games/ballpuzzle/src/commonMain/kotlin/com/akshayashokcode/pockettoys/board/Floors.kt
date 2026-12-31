@@ -32,6 +32,10 @@ internal fun BoardTheme.on(floor: Floor): BoardTheme = when (floor) {
         board = Color(0xFFA9B1B8), boardLip = Color(0xFF7C858D), hole = Color(0xFF2E343A), holeRim = Color(0xFFE9EEF2),
         wallTop = Color(0xFFE8C04A), wallSide = Color(0xFF7A5E16), glareStrength = glareStrength * 0.8f,
     )
+    Floor.PITCH -> copy(
+        board = Color(0xFF4FA35A), boardLip = Color(0xFF2F6E3A), hole = Color(0xFF163A1E), holeRim = Color(0xFFF2FFF0),
+        wallTop = Color(0xFFF4F4EE), wallSide = Color(0xFF9AA39A),
+    )
     Floor.NIGHT -> copy(
         board = Color(0xFF3B3F6B), boardLip = Color(0xFF262949), hole = Color(0xFF12132A), holeRim = Color(0xFFA9B0F0),
         wallTop = Color(0xFF8B8FD6), wallSide = Color(0xFF232647), trap = Color(0xFF05050C),
@@ -56,6 +60,21 @@ internal fun DrawScope.drawScenery(floor: Floor) {
                 val c = spot()
                 for (k in 0 until 5) drawCircle(Color(0xB3FFFFFF), 2.6f, c + Offset(cos(k * 1.257f) * 4f, sin(k * 1.257f) * 4f))
                 drawCircle(Color(0xCCF2C230), 2.4f, c)
+            }
+        }
+        Floor.PITCH -> {
+            // Mown stripes and the markings of a football pitch.
+            for (i in 0 until 8 step 2) drawRect(Color(0x14FFFFFF), Offset(i * SIZE / 8f, 0f), Size(SIZE / 8f, SIZE))
+            val line = Color(0x73FFFFFF)
+            val s = Stroke(4f)
+            val m = SIZE / 2f
+            drawRect(line, Offset(26f, 26f), Size(SIZE - 52f, SIZE - 52f), style = s)
+            drawLine(line, Offset(m, 26f), Offset(m, SIZE - 26f), 4f)
+            drawCircle(line, 120f, Offset(m, m), style = s)
+            drawCircle(line, 7f, Offset(m, m))
+            for (w in listOf(70f to 130f, 150f to 230f)) {
+                drawRect(line, Offset(26f, m - w.second), Size(w.first, 2f * w.second), style = s)
+                drawRect(line, Offset(SIZE - 26f - w.first, m - w.second), Size(w.first, 2f * w.second), style = s)
             }
         }
         Floor.DESERT -> {

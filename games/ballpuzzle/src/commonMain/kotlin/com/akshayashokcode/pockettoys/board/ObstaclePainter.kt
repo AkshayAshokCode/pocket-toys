@@ -19,6 +19,7 @@ import com.akshayashokcode.pockettoys.engine.Blinker
 import com.akshayashokcode.pockettoys.engine.DEG
 import com.akshayashokcode.pockettoys.engine.DexterityBoard
 import com.akshayashokcode.pockettoys.engine.Door
+import com.akshayashokcode.pockettoys.engine.FoosballRod
 import com.akshayashokcode.pockettoys.engine.Ground
 import com.akshayashokcode.pockettoys.engine.Level
 import com.akshayashokcode.pockettoys.engine.Magnet
@@ -191,6 +192,7 @@ internal class ObstaclePainter {
         }
         for (i in 0 until o.spinners.size) spinner(o.spinners[i], t)
         for (i in 0 until o.tornadoes.size) dust(o.tornadoes[i], t)
+        for (i in 0 until o.rods.size) feet(o.rods[i], t)
     }
 
     /** Ripples drifting with the current, so its way and speed can be read at a glance. */
@@ -328,6 +330,47 @@ internal class ObstaclePainter {
         drawCircle(Color(0xFFF6DFA4), 8f, c - Offset(4f, 6f))
     }
 
+    /** The players' boots, at the ball's height, and their shadows. */
+    private fun DrawScope.feet(rod: FoosballRod, t: Float) {
+        val x = rod.x + rod.foot(t)
+        val w = FoosballRod.HALF_X
+        val h = FoosballRod.HALF_Y
+        drawLine(Color(0x33000000), Offset(rod.x + 10f, 0f), Offset(rod.x + 10f, SIZE), 9f)
+        for (i in 0 until rod.men) {
+            val y = rod.manY(t, i)
+            drawLine(Color(0x55000000), Offset(x + 6f, y - h + w + 9f), Offset(x + 6f, y + h - w + 9f), 2f * w, StrokeCap.Round)
+            drawLine(Color(0xFF23262B), Offset(x, y - h + w), Offset(x, y + h - w), 2f * w, StrokeCap.Round)
+            drawLine(Color(0xFFF3F3EE), Offset(x - 4f, y - h + w), Offset(x - 4f, y + h - w), 3f, StrokeCap.Round)
+        }
+    }
+
+    /** The rod with its handle, and the players on it, over the ball rolling underneath. */
+    private fun DrawScope.rod(rod: FoosballRod, t: Float) {
+        val x = rod.x
+        val off = rod.offset(t)
+        val shirt = if (rod.facing < 0f) RED_TEAM else BLUE_TEAM
+        val dark = if (rod.facing < 0f) RED_DARK else BLUE_DARK
+        // The bar runs out through the frame and slides with the players.
+        drawLine(Color(0xFF6C757D), Offset(x, -62f), Offset(x, SIZE + 84f + off * 0.2f), 12f)
+        drawLine(Color(0xFFD5DBE0), Offset(x - 2f, -62f), Offset(x - 2f, SIZE + 84f + off * 0.2f), 5f)
+        drawLine(Color(0xFF1E2226), Offset(x, SIZE + 80f + off * 0.2f), Offset(x, SIZE + 128f + off * 0.2f), 30f, StrokeCap.Round)
+        drawLine(Color(0x55FFFFFF), Offset(x - 7f, SIZE + 80f + off * 0.2f), Offset(x - 7f, SIZE + 128f + off * 0.2f), 4f, StrokeCap.Round)
+        val foot = rod.foot(t)
+        for (i in 0 until rod.men) {
+            val y = rod.manY(t, i)
+            // Leg from hip to boot, then shoulders tipping the other way, then a head.
+            drawLine(Color(0xFFF3F3EE), Offset(x, y), Offset(x + foot, y), 20f, StrokeCap.Round)
+            val lean = -foot * 0.3f
+            drawLine(dark, Offset(x + lean, y - 19f), Offset(x + lean, y + 23f), 30f, StrokeCap.Round)
+            drawLine(shirt, Offset(x + lean, y - 20f), Offset(x + lean, y + 20f), 26f, StrokeCap.Round)
+            drawLine(Color.White, Offset(x + lean, y - 27f), Offset(x + lean, y - 21f), 20f, alpha = 0.55f)
+            drawLine(Color.White, Offset(x + lean, y + 21f), Offset(x + lean, y + 27f), 20f, alpha = 0.55f)
+            // Hair behind, face toward the way they kick.
+            drawCircle(Color(0xFF4A2F1B), 12.5f, Offset(x + lean, y))
+            drawCircle(Color(0xFFF0C39A), 9.5f, Offset(x + lean + rod.facing * 4f, y))
+        }
+    }
+
     /** Dust racing round a tornado's foot, out to where it starts to pull. */
     private fun DrawScope.dust(k: Tornado, t: Float) {
         val x = k.x(t)
@@ -345,10 +388,11 @@ internal class ObstaclePainter {
 
     // ── Every frame, over the balls ──────────────────────────────────────────
 
-    /** The tornadoes' funnels, leaning up out of the board. */
+    /** What stands taller than a ball: table-football rods, and the tornadoes' funnels. */
     fun drawOver(scope: DrawScope, board: DexterityBoard) = with(scope) {
         val o = board.level.obstacles
         val t = board.clock
+        for (i in 0 until o.rods.size) rod(o.rods[i], t)
         for (i in 0 until o.tornadoes.size) {
             val k = o.tornadoes[i]
             val x = k.x(t)
@@ -428,6 +472,10 @@ internal class ObstaclePainter {
         const val DOOR_TIME = 0.35f
         val CORNER = CornerRadius(8f)
         val HOLE = Color(0xFF0D0B09)
+        val RED_TEAM = Color(0xFFE23D32)
+        val RED_DARK = Color(0xFF8E1F18)
+        val BLUE_TEAM = Color(0xFF2F7DE1)
+        val BLUE_DARK = Color(0xFF17457F)
         val BANK = Color(0xFFD9C48D)
         val WIND = Color(0xFF6FA6C9)
         val FIELD = Color(0xFFE5402F)
