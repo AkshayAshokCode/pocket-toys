@@ -265,6 +265,7 @@ internal class AutoPlayer(
             for (i in from.doorOpenedAt.indices) to.doorOpenedAt[i] = from.doorOpenedAt[i]
             for (i in from.pinDownAt.indices) {
                 to.pinDownAt[i] = from.pinDownAt[i]; to.pinFallX[i] = from.pinFallX[i]; to.pinFallY[i] = from.pinFallY[i]
+                to.pinX[i] = from.pinX[i]; to.pinY[i] = from.pinY[i]; to.pinVX[i] = from.pinVX[i]; to.pinVY[i] = from.pinVY[i]
             }
             for (i in from.keeperY.indices) to.keeperY[i] = from.keeperY[i]
             to.pinsStanding = from.pinsStanding

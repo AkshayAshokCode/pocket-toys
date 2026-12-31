@@ -152,7 +152,7 @@ internal fun DrawScope.drawScenery(floor: Floor) {
         }
         Floor.ARCADE -> {
             // Sunburst from the bumpers, neon arcs and lamps.
-            val c = Offset(410f, 320f)
+            val c = Offset(421f, 365f)
             for (i in 0 until 24 step 2) {
                 val a = i * 0.2618f
                 val p = Path().apply {
@@ -164,7 +164,7 @@ internal fun DrawScope.drawScenery(floor: Floor) {
                 drawPath(p, Color(0x1AFF5FC0))
             }
             for ((rad, tint) in listOf(255f to 0x6645E0D0, 290f to 0x66FF4F9A)) drawCircle(Color(tint), rad, c, style = Stroke(5f))
-            for (i in 0 until 9) drawCircle(Color(0x99FFE14D.toInt()), 6f, Offset(410f + cos(i * 0.6981f) * 272f, 320f + sin(i * 0.6981f) * 272f))
+            for (i in 0 until 9) drawCircle(Color(0x99FFE14D.toInt()), 6f, Offset(421f + cos(i * 0.6981f) * 272f, 365f + sin(i * 0.6981f) * 272f))
             for (i in 0 until 5) {
                 val y = 800f - i * 110f
                 val p = Path().apply { moveTo(892f, y + 14f); lineTo(912f, y - 8f); lineTo(932f, y + 14f) }

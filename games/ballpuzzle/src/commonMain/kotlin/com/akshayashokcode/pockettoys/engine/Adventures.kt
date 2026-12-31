@@ -58,11 +58,11 @@ object Adventures {
         listOf(medium(820f, 260f), medium(140f, 700f)),
         traps = traps(480f, 900f, 480f, 60f),
         posts = listOf(Post(480f, 480f, 30f, bumper = true)),
-        starts = at(120f, 260f, 840f, 700f),
+        starts = at(120f, 180f, 120f, 340f),
         obstacles = Obstacles(rivers = listOf(River(360f, 0f, 600f, S, 0f, 460f))),
         floor = Floor.MEADOW,
         par = 14f,
-        hint = "one ball each way: fill both banks",
+        hint = "one ball crosses, the other stays at home",
     )
 
     // ── Tornadoes ────────────────────────────────────────────────────────────
@@ -71,7 +71,7 @@ object Adventures {
         "Dust Devil",
         listOf(deep(840f, 480f)),
         starts = at(110f, 480f),
-        obstacles = Obstacles(tornadoes = listOf(Tornado(at(480f, 170f, 480f, 790f), 6f))),
+        obstacles = Obstacles(tornadoes = listOf(Tornado(at(480f, 145f, 480f, 815f), 6f))),
         floor = Floor.DESERT,
         par = 7f,
         hint = "slip past the tornado, or it throws you back",
@@ -85,8 +85,8 @@ object Adventures {
         starts = at(480f, 90f),
         obstacles = Obstacles(
             tornadoes = listOf(
-                Tornado(at(170f, 300f, 790f, 300f), 5.5f),
-                Tornado(at(790f, 660f, 170f, 660f), 4.5f),
+                Tornado(at(145f, 300f, 815f, 300f), 5.5f),
+                Tornado(at(815f, 660f, 145f, 660f), 4.5f),
             ),
         ),
         floor = Floor.DESERT,
@@ -114,7 +114,7 @@ object Adventures {
         listOf(deep(160f, 200f), deep(800f, 200f), medium(480f, 830f)),
         posts = listOf(Post(300f, 660f, 30f, bumper = true), Post(660f, 660f, 30f, bumper = true)),
         starts = at(100f, 860f, 860f, 860f, 180f, 860f),
-        obstacles = Obstacles(tornadoes = listOf(Tornado(at(250f, 430f, 710f, 430f), 5f, reach = 120f))),
+        obstacles = Obstacles(tornadoes = listOf(Tornado(at(140f, 430f, 820f, 430f), 5.6f, reach = 120f))),
         floor = Floor.DESERT,
         par = 20f,
         hint = "three balls, one hungry tornado",
@@ -136,13 +136,14 @@ object Adventures {
     private val clockwork = Level(
         "Clockwork",
         listOf(deep(860f, 860f)),
-        traps = traps(480f, 330f, 250f, 620f, 715f, 620f, 480f, 60f, 90f, 480f, 870f, 480f, 480f, 900f),
+        walls = listOf(Wall(0f, 282f, 70f, 298f), Wall(890f, 282f, S, 298f), Wall(0f, 632f, 280f, 648f), Wall(680f, 632f, S, 648f)),
+        traps = traps(480f, 330f, 480f, 60f, 90f, 480f, 870f, 480f, 480f, 900f),
         starts = at(80f, 90f),
         obstacles = Obstacles(
             spinners = listOf(
-                Spinner(260f, 290f, 145f, 95f),
-                Spinner(480f, 640f, 145f, -110f),
-                Spinner(700f, 290f, 145f, 95f, phaseDeg = 90f),
+                Spinner(260f, 290f, 155f, 95f),
+                Spinner(480f, 640f, 155f, -110f),
+                Spinner(700f, 290f, 155f, 95f, phaseDeg = 90f),
             ),
         ),
         floor = Floor.WORKSHOP,
@@ -171,7 +172,8 @@ object Adventures {
     private val magnetRow = Level(
         "Magnet Row",
         listOf(deep(860f, 480f)),
-        traps = traps(320f, 310f, 320f, 650f, 640f, 310f, 640f, 650f, 480f, 480f, 480f, 130f, 480f, 830f),
+        walls = listOf(Wall(312f, 0f, 328f, 310f), Wall(312f, 650f, 328f, S), Wall(632f, 0f, 648f, 310f), Wall(632f, 650f, 648f, S)),
+        traps = traps(480f, 480f, 480f, 130f, 480f, 830f),
         starts = at(90f, 480f),
         obstacles = Obstacles(
             magnets = listOf(
@@ -387,7 +389,7 @@ object Adventures {
         checkpoints = at(870f, 320f, 90f, 640f),
         obstacles = Obstacles(
             hills = listOf(
-                Hill(300f, 95f, 130f, steep = 1500f), Hill(560f, 215f, 130f, steep = 1500f),
+                Hill(300f, 110f, 150f, steep = 1500f), Hill(570f, 200f, 150f, steep = 1500f),
                 Hill(330f, 480f, 135f, steep = -1700f),
                 Hill(845f, 805f, 145f, steep = 1000f, flat = 55f),
             ),
@@ -414,7 +416,7 @@ object Adventures {
             pits = listOf(Pit(0f, 0f, 160f, S, water = false), Pit(800f, 0f, S, S, water = false)),
         ),
         floor = Floor.LANE,
-        par = 12f,
+        par = 18f,
         hint = "knock down all ten to open the goal, and mind the gutters",
     )
 
@@ -443,25 +445,24 @@ object Adventures {
         hint = "one ball in each corner; the side pockets don't count",
     )
 
+    /** The goal is where a pinball table has its drain: under the bumpers and between the flippers. */
     private val tilt = Level(
         "Tilt!",
-        listOf(deep(410f, 540f)),
-        walls = listOf(Wall(842f, 230f, 858f, S), Wall(346f, 490f, 362f, 606f), Wall(458f, 490f, 474f, 606f), Wall(346f, 590f, 474f, 606f)),
-        posts = listOf(
-            Post(410f, 170f, 38f, bumper = true), Post(245f, 330f, 38f, bumper = true), Post(575f, 330f, 38f, bumper = true),
-            Post(700f, 520f, 18f), Post(120f, 520f, 18f),
-        ),
-        traps = traps(410f, 905f, 60f, 905f, 780f, 905f),
+        listOf(deep(421f, 880f)),
+        walls = listOf(Wall(842f, 230f, 858f, S), Wall(0f, 692f, 230f, 708f), Wall(612f, 692f, 842f, 708f)),
+        posts = listOf(110f, 316f, 522f, 728f).map { Post(it, 290f, 40f, bumper = true) } +
+            listOf(213f, 419f, 625f).map { Post(it, 440f, 40f, bumper = true) },
+        traps = traps(230f, 880f, 612f, 880f),
         starts = at(912f, 900f),
         obstacles = Obstacles(
             flippers = listOf(
-                Flipper(215f, 760f, 125f, restDeg = 25f, swingDeg = -55f),
-                Flipper(605f, 760f, 125f, restDeg = 155f, swingDeg = 55f, phase = 0.8f),
+                Flipper(235f, 700f, 150f, restDeg = 25f, swingDeg = -55f),
+                Flipper(607f, 700f, 150f, restDeg = 155f, swingDeg = 55f),
             ),
         ),
         floor = Floor.ARCADE,
-        par = 14f,
-        hint = "up the lane, past the bumpers, and drop into the cup",
+        par = 16f,
+        hint = "through the bumpers, then slip between the flippers",
     )
 
     // ── Everything ───────────────────────────────────────────────────────────

@@ -82,6 +82,11 @@ class DexterityBoard(
     var pinFallX = FloatArray(0); private set
     var pinFallY = FloatArray(0); private set
     var pinsStanding = 0; internal set
+    /** Where each pin is, standing or sliding, and how fast. */
+    var pinX = FloatArray(0); private set
+    var pinY = FloatArray(0); private set
+    internal var pinVX = FloatArray(0); private set
+    internal var pinVY = FloatArray(0); private set
 
     /** Where each hockey player is along their rail, and how fast they are sliding. */
     var keeperY = FloatArray(0); private set
@@ -142,6 +147,10 @@ class DexterityBoard(
         pinFallX = FloatArray(obstacles.pins.size)
         pinFallY = FloatArray(obstacles.pins.size)
         pinsStanding = obstacles.pins.size
+        pinX = FloatArray(pinsStanding) { obstacles.pins[it].x }
+        pinY = FloatArray(pinsStanding) { obstacles.pins[it].y }
+        pinVX = FloatArray(pinsStanding)
+        pinVY = FloatArray(pinsStanding)
         keeperY = FloatArray(obstacles.keepers.size) { obstacles.keepers[it].run { (top + bottom) / 2f } }
         keeperV = FloatArray(obstacles.keepers.size)
         val starts = level.starts
@@ -343,7 +352,7 @@ class DexterityBoard(
         if (walls.isNotEmpty() || posts.isNotEmpty()) collideObstacles()
         if (obstacles.hasSolids) {
             if (keeperY.isNotEmpty()) moveKeepers(h)
-            if (pinsStanding > 0) spreadPins(h)
+            if (pinDownAt.isNotEmpty()) movePins(h)
             collideMovers()
             // A moving block may have shoved a ball into the frame or a wall: those win.
             collideWalls()
@@ -585,26 +594,49 @@ class DexterityBoard(
         }
     }
 
-    private fun topple(i: Int, dx: Float, dy: Float) {
+    /** Pin [i] goes over, sliding off at ([vx], [vy]). */
+    private fun topple(i: Int, vx: Float, vy: Float) {
+        val v = sqrt(vx * vx + vy * vy).coerceAtLeast(1f)
         pinDownAt[i] = clock
-        pinFallX[i] = dx; pinFallY[i] = dy
+        pinFallX[i] = vx / v; pinFallY[i] = vy / v
+        val k = min(1f, PIN_MAX_SPEED / v)
+        pinVX[i] = vx * k; pinVY[i] = vy * k
         pinsStanding--
         if (pinsStanding == 0) events.doorOpened() else events.postHit(0.55f, false)
     }
 
-    /** A pin that has just fallen knocks over those in its way. */
-    private fun spreadPins(h: Float) {
-        val pins = obstacles.pins
-        for (i in 0 until pins.size) {
-            val since = clock - pinDownAt[i]
-            if (pinDownAt[i] < 0f || since < Pin.REACT || since >= Pin.REACT + h) continue
-            for (j in 0 until pins.size) {
+    /** Fallen pins slide to a stop, and fell the standing ones they run into. */
+    private fun movePins(h: Float) {
+        val decay = exp(-Pin.DRAG * h)
+        for (i in pinDownAt.indices) {
+            val age = clock - pinDownAt[i]
+            if (pinDownAt[i] < 0f || age >= Pin.LIFE) continue
+            pinX[i] += pinVX[i] * h
+            pinY[i] += pinVY[i] * h
+            pinVX[i] *= decay
+            pinVY[i] *= decay
+            // It lies between its foot and its head, which swings down as it falls.
+            val down = min(age / Pin.FALL, 1f) * Pin.LENGTH
+            val swing = if (age < Pin.FALL) Pin.LENGTH / Pin.FALL else 0f
+            for (j in pinDownAt.indices) {
                 if (pinDownAt[j] >= 0f) continue
-                val dx = pins[j].x - pins[i].x
-                val dy = pins[j].y - pins[i].y
+                val rx = pinX[j] - pinX[i]
+                val ry = pinY[j] - pinY[i]
+                val t = (rx * pinFallX[i] + ry * pinFallY[i]).coerceIn(0f, down)
+                val dx = rx - pinFallX[i] * t
+                val dy = ry - pinFallY[i] * t
                 val d = sqrt(dx * dx + dy * dy)
-                if (d > Pin.REACH || (dx * pinFallX[i] + dy * pinFallY[i]) / d < 0.8f) continue
-                topple(j, dx / d, dy / d)
+                if (d >= Pin.BODY + Pin.RADIUS || d < 0.0001f) continue
+                val nx = dx / d
+                val ny = dy / d
+                val sweep = if (down > 0f) swing * t / down else 0f
+                val into = (pinVX[i] + pinFallX[i] * sweep) * nx + (pinVY[i] + pinFallY[i] * sweep) * ny
+                if (into <= 0f) continue
+                if (into >= Pin.TOPPLE_PIN) topple(j, nx * into * PIN_PASS, ny * into * PIN_PASS)
+                // Either way it gives up the speed it hit with.
+                val lost = (pinVX[i] * nx + pinVY[i] * ny).coerceAtLeast(0f) * PIN_PASS
+                pinVX[i] -= nx * lost
+                pinVY[i] -= ny * lost
             }
         }
     }
@@ -658,7 +690,7 @@ class DexterityBoard(
                 // Over it goes, and the heavy ball rolls on, a little slower.
                 b.vx -= dx / d * into * PIN_COST
                 b.vy -= dy / d * into * PIN_COST
-                topple(k, dx / d, dy / d)
+                topple(k, dx / d * into * PIN_KICK, dy / d * into * PIN_KICK)
             }
             for (k in 0 until o.keepers.size) {
                 val p = o.keepers[k]
@@ -1059,7 +1091,12 @@ class DexterityBoard(
         /** How far over a pond's or gutter's edge a ball gets before it is lost. */
         const val PIT_EDGE = 5f
         /** The part of its speed a ball loses knocking a pin over. */
-        const val PIN_COST = 0.12f
+        const val PIN_COST = 0.2f
+        /** How much faster than the blow a pin flies off, and the most it can do, px/s. */
+        const val PIN_KICK = 1.15f
+        const val PIN_MAX_SPEED = 1300f
+        /** The part of its speed a pin hands to one it runs into. */
+        const val PIN_PASS = 0.75f
         /** A tornado's pull inward and round, px/s² near its foot. */
         const val TORNADO_PULL = 2600f
         const val TORNADO_SWIRL = 1700f

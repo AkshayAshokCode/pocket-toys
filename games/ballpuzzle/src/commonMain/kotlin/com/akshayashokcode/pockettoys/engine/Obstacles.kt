@@ -285,15 +285,25 @@ class Pit(val left: Float, val top: Float, val right: Float, val bottom: Float, 
     }
 }
 
-/** A bowling pin. A brisk knock topples it, and it takes the ones behind it along. The goal waits for them all. */
+/**
+ * A bowling pin. A brisk knock topples it: it falls over and slides off the way it was hit,
+ * and fells another pin only if it runs into it. The goal waits for them all.
+ */
 class Pin(val x: Float, val y: Float) {
     companion object {
         const val RADIUS = 17f
         /** A slower ball than this just bumps it, px/s. */
         const val TOPPLE = 110f
-        /** A falling pin hits others this near, in the way it falls, after [REACT] seconds. */
-        const val REACH = 125f
-        const val REACT = 0.12f
+        /** What it takes for a sliding pin to fell another, px/s. */
+        const val TOPPLE_PIN = 70f
+        /** From foot to head once it is lying down, and half its thickness. */
+        const val LENGTH = 42f
+        const val BODY = 9f
+        /** Seconds to fall flat, and until it is swept away. */
+        const val FALL = 0.22f
+        const val LIFE = 1.1f
+        /** How fast it slides to a stop, per second. */
+        const val DRAG = 4.5f
     }
 }
 

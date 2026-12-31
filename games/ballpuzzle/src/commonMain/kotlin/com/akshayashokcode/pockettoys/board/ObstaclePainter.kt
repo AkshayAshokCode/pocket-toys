@@ -221,7 +221,7 @@ internal class ObstaclePainter {
         }
         for (i in 0 until o.hills.size) slope(o.hills[i], t)
         for (i in 0 until o.pits.size) if (o.pits[i].water) ripples(o.pits[i], t)
-        for (i in 0 until o.pins.size) pin(o.pins[i], board, i, t)
+        for (i in 0 until o.pins.size) pin(board, i, t)
         for (i in 0 until o.keepers.size) {
             val k = o.keepers[i]
             keeper(k.x, board.keeperY[i], k.half, k.goalie)
@@ -338,18 +338,24 @@ internal class ObstaclePainter {
         }
     }
 
-    /** A pin seen from a little in front: standing, or tumbling away and gone. */
-    private fun DrawScope.pin(p: Pin, board: DexterityBoard, i: Int, t: Float) {
+    /** A pin seen from a little in front: standing, or falling over the way it was hit and sliding off. */
+    private fun DrawScope.pin(board: DexterityBoard, i: Int, t: Float) {
         val at = board.pinDownAt[i]
-        val u = if (at < 0f) 0f else ((t - at) / PIN_FALL)
-        if (u >= 1f) return
-        val dx = board.pinFallX[i]
-        val dy = board.pinFallY[i]
-        val go = u * (2f - u) * 75f
-        val fade = 1f - ((u - 0.55f) / 0.45f).coerceIn(0f, 1f)
-        drawCircle(Color.Black, Pin.RADIUS + 3f, Offset(p.x + dx * go + 5f, p.y + dy * go + 7f), alpha = 0.28f * fade)
-        translate(p.x + dx * go, p.y + dy * go) {
-            rotate((if (dx >= 0f) 1f else -1f) * minOf(u * 2.2f, 1f) * (90f + 60f * abs(dx)), Offset(0f, 0f)) {
+        val age = if (at < 0f) 0f else t - at
+        if (age >= Pin.LIFE) return
+        val x = board.pinX[i]
+        val y = board.pinY[i]
+        val fade = 1f - ((age - Pin.LIFE * 0.6f) / (Pin.LIFE * 0.4f)).coerceIn(0f, 1f)
+        val down = if (at < 0f) 0f else (age / Pin.FALL).coerceAtMost(1f)
+        // Its head turns from straight up to the way it fell; always a little aslant, so it reads as lying.
+        var turn = 0f
+        if (at >= 0f) {
+            turn = atan2(board.pinFallX[i], -board.pinFallY[i]) / DEG
+            if (abs(turn) < 25f) turn = if (i % 2 == 0) 25f else -25f
+        }
+        drawCircle(Color.Black, Pin.RADIUS + 3f, Offset(x + 5f, y + 7f), alpha = 0.28f * fade * (1f - 0.6f * down))
+        translate(x, y) {
+            rotate(turn * down, Offset.Zero) {
                 drawPath(pinShape, Color(0xFFB9B4AA), alpha = fade, style = thick)
                 drawPath(pinShape, Color(0xFFFFFDF6), alpha = fade)
                 drawLine(Color(0xFFD92F2F), Offset(-6.5f, -21f), Offset(6.5f, -21f), 4f, alpha = fade)
@@ -651,7 +657,6 @@ internal class ObstaclePainter {
         const val FUNNEL = 9
         /** Seconds a door takes to sink away. */
         const val DOOR_TIME = 0.35f
-        const val PIN_FALL = 0.7f
         /** How strongly slopes are lit, and the height between contour lines. */
         const val RELIEF = 60f
         const val CONTOUR = 0.17f

@@ -204,25 +204,27 @@ class ObstaclesTest {
     }
 
     @Test
-    fun pinsToppleEachOtherAndTheGoalWaitsForThemAll() {
-        val pins = listOf(Pin(500f, 300f), Pin(600f, 300f), Pin(500f, 700f))
-        val b = board(Obstacles(pins = pins), 300f, 300f)
-        tilt.set(0f)
-        b.balls[0].vx = 60f
-        b.balls[0].x = 440f
-        b.run(0.6f)
-        assertEquals(3, b.pinsStanding, "a nudge doesn't do it")
-        b.balls[0].let { it.x = 440f; it.vx = 300f }
-        b.run(0.08f)
-        b.balls[0].let { it.x = 200f; it.vx = 0f }
-        b.run(0.3f)
-        assertEquals(1, b.pinsStanding, "the first took the one behind it along")
-        assertFalse(b.goalOpen)
-        b.balls[0].let { it.x = 440f; it.y = 700f; it.vx = 300f }
-        b.run(0.3f)
-        assertTrue(b.goalOpen)
-        b.restart()
-        assertEquals(3, b.pinsStanding)
+    fun aPinFellsAnotherOnlyByHittingIt() {
+        /** Knocks the pin at (500, 300) to the right at [speed]; returns the board a second later. */
+        fun hit(speed: Float, vararg others: Pin): DexterityBoard {
+            val b = board(Obstacles(pins = listOf(Pin(500f, 300f)) + others), 450f, 300f)
+            tilt.set(0f)
+            b.balls[0].vx = speed
+            b.run(0.08f)
+            b.balls[0].let { it.x = 200f; it.y = 800f; it.vx = 0f; it.vy = 0f }
+            b.run(1f)
+            return b
+        }
+        assertEquals(1, hit(60f).pinsStanding, "a nudge doesn't do it")
+        assertEquals(0, hit(500f, Pin(600f, 300f)).pinsStanding, "the one right behind it goes too")
+        val beside = hit(500f, Pin(500f, 400f), Pin(580f, 370f))
+        assertEquals(2, beside.pinsStanding, "those it misses stay up")
+        assertFalse(beside.goalOpen)
+        assertEquals(1, hit(250f, Pin(680f, 300f)).pinsStanding, "too far to slide")
+        beside.restart()
+        assertEquals(3, beside.pinsStanding)
+        assertEquals(500f, beside.pinX[0])
+        assertTrue(hit(500f).goalOpen, "open once all are down")
     }
 
     @Test
