@@ -1,6 +1,7 @@
 package com.akshayashokcode.pockettoys
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import com.akshayashokcode.pockettoys.board.RenderLayers
 import com.akshayashokcode.pockettoys.engine.BallPuzzleLevels
 import com.akshayashokcode.pockettoys.engine.BallTargets
@@ -14,7 +15,13 @@ import com.akshayashokcode.pockettoys.ui.GameShell
  * layer costs.
  */
 @Composable
-fun BallPuzzleApp(services: PlatformServices, layers: RenderLayers = RenderLayers()) = GameShell(
+fun BallPuzzleApp(services: PlatformServices, layers: RenderLayers = RenderLayers()) {
+    remember { BallPuzzleLevels.carryOver(services.store, "ball.") }
+    Shell(services, layers)
+}
+
+@Composable
+private fun Shell(services: PlatformServices, layers: RenderLayers) = GameShell(
     services,
     style = BallPuzzleStyle,
     progressPrefix = "ball.",

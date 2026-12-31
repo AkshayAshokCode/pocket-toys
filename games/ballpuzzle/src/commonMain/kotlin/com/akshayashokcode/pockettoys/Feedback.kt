@@ -107,6 +107,26 @@ class Feedback(
         pulse(HapticKind.RELEASE, 40, 0.7f, 0.1)
     }
 
+    override fun whirled() {
+        play(Sfx.WHOOSH, 0.8f)
+        pulse(HapticKind.RELEASE, 60, 0.8f, 0.1)
+    }
+
+    override fun splashed(strength: Float) {
+        play(Sfx.SPLASH, 0.35f + 0.4f * strength)
+        pulse(HapticKind.LIP, 8, 0.25f, 0.1)
+    }
+
+    override fun teleported() {
+        play(Sfx.WARP, 0.7f)
+        pulse(HapticKind.SEAT, 20, 0.5f, 0.1)
+    }
+
+    override fun doorOpened() {
+        play(Sfx.LATCH, 0.8f)
+        pulse(HapticKind.SEAT, 25, 0.6f, 0.0)
+    }
+
     override fun warning(intensity: Float) {
         play(Sfx.WARN, 0.15f + 0.35f * intensity)
         pulse(HapticKind.WARN, 5, 0.15f + 0.25f * intensity, 0.05)
@@ -128,7 +148,7 @@ class Feedback(
         val balls = board.balls
         for (i in 0 until balls.size) {
             val b = balls[i]
-            if (b.isSeated || b.isFalling) continue
+            if (b.isSeated || b.isAway) continue
             val s = sqrt(b.vx * b.vx + b.vy * b.vy)
             if (s > fastest) fastest = s
             if (s > 15f) { total += s; moving++ }
@@ -150,7 +170,7 @@ class Feedback(
 
     private companion object {
         /** Shortest time between two plays of the same sound, in seconds, by [Sfx] order. */
-        val MIN_GAP = doubleArrayOf(0.04, 0.06, 0.05, 0.08, 0.1, 0.05, 0.0, 0.05, 0.08, 0.2, 0.02, 0.05, 0.06, 0.08, 0.0, 0.2, 0.03, 0.025)
+        val MIN_GAP = doubleArrayOf(0.04, 0.06, 0.05, 0.08, 0.1, 0.05, 0.0, 0.05, 0.08, 0.2, 0.02, 0.05, 0.06, 0.08, 0.0, 0.2, 0.03, 0.025, 0.2, 0.25, 0.1, 0.1)
 
         fun monotonicSeconds(): () -> Double {
             val start = TimeSource.Monotonic.markNow()
@@ -169,6 +189,10 @@ class BothEvents(private val a: BoardEvents, private val b: BoardEvents) : Board
     override fun postHit(strength: Float, bumper: Boolean) { a.postHit(strength, bumper); b.postHit(strength, bumper) }
     override fun trapped() { a.trapped(); b.trapped() }
     override fun checkpoint() { a.checkpoint(); b.checkpoint() }
+    override fun whirled() { a.whirled(); b.whirled() }
+    override fun splashed(strength: Float) { a.splashed(strength); b.splashed(strength) }
+    override fun teleported() { a.teleported(); b.teleported() }
+    override fun doorOpened() { a.doorOpened(); b.doorOpened() }
     override fun warning(intensity: Float) { a.warning(intensity); b.warning(intensity) }
     override fun seatedCountChanged(count: Int, total: Int) { a.seatedCountChanged(count, total); b.seatedCountChanged(count, total) }
     override fun solved(seconds: Float) { a.solved(seconds); b.solved(seconds) }

@@ -9,6 +9,7 @@ import kotlin.random.Random
 /** Star times for a level, from what's on it. A first guess; tune from real play. */
 object BallTargets {
     fun of(level: Level): Targets {
+        if (level.par > 0f) return Targets.around(level.par)
         val guide = level.guide
         if (guide != null) {
             // Hole mazes: the length of the path, taken carefully, and a little per hole passed.
@@ -19,7 +20,7 @@ object BallTargets {
         val bumpers = level.posts.count { it.bumper }
         return Targets.around(
             4f + 3f * level.ballCount + 0.3f * level.walls.size + 0.25f * (level.posts.size - bumpers) +
-                0.6f * bumpers + 1.2f * level.traps.size,
+                0.6f * bumpers + 1.2f * level.traps.size + 4f * level.obstacles.kinds,
         )
     }
 }
@@ -27,7 +28,7 @@ object BallTargets {
 /**
  * A new board every day, the same for everyone on that day: built from the day number.
  * Every third day is a hole maze; the others are dimple boards with pegs, bumpers,
- * trapdoors or a dividing wall.
+ * trapdoors, a dividing wall, or one of the moving obstacles.
  */
 object DailyBoards {
     fun level(day: Int): Level {
@@ -57,12 +58,53 @@ object DailyBoards {
     }
 
     private fun board(r: Random): Level {
+        if (r.nextInt(3) > 0) {
+            // Two in three have something that moves. Deal again until nothing crowds a dimple.
+            val kind = r.nextInt(6)
+            repeat(200) {
+                val level = moving(r, kind)
+                val b = DexterityBoard(Tuning(), FixedTilt(), random = Random(1), level = level)
+                if (level.holes.all { b.isClearOfObstacles(it.x, it.y) }) return level
+            }
+        }
+        return still(r)
+    }
+
+    /** Two or three dimples round one of the obstacles. */
+    private fun moving(r: Random, kind: Int): Level {
+        val holes = (0 until 16).shuffled(r).take(2 + r.nextInt(2)).mapIndexed { k, c -> HoleSpec(GRID[c % 4] + jitter(r), GRID[c / 4] + jitter(r), if (k == 0) Depth.DEEP else Depth.MEDIUM) }
+        val mid = 400f + r.nextFloat() * 160f
+        val way = if (r.nextBoolean()) 1f else -1f
+        return when (kind) {
+            0 -> Level("River Day", holes, floor = Floor.MEADOW, obstacles = Obstacles(rivers = listOf(
+                if (r.nextBoolean()) River(mid - 90f, 0f, mid + 90f, DexterityBoard.SIZE, 0f, 430f * way) else River(0f, mid - 90f, DexterityBoard.SIZE, mid + 90f, 430f * way, 0f),
+            )))
+            1 -> Level("Twister Day", holes, floor = Floor.DESERT, obstacles = Obstacles(tornadoes = listOf(
+                Tornado(floatArrayOf(mid, 260f, DexterityBoard.SIZE - mid, 700f), 5f + r.nextFloat() * 2f, reach = 115f),
+            )))
+            2 -> Level("Mill Day", holes, floor = Floor.WORKSHOP, obstacles = Obstacles(spinners = listOf(
+                Spinner(mid, 480f, 200f, 80f * way, arms = 2 + r.nextInt(2)),
+            )))
+            3 -> Level("Windy Day", holes, floor = Floor.SNOW, obstacles = Obstacles(fans = listOf(
+                Fan(mid - 90f, 0f, mid + 90f, DexterityBoard.SIZE, 0f, 1900f * way),
+            )))
+            4 -> Level("Magnet Day", holes, floor = Floor.WORKSHOP, obstacles = Obstacles(magnets = listOf(
+                Magnet(mid, 300f + r.nextFloat() * 60f, period = 3.4f), Magnet(DexterityBoard.SIZE - mid, 620f + r.nextFloat() * 60f, period = 3.4f, phase = 1.7f),
+            )))
+            else -> Level("Lid Day", holes, floor = Floor.CARD, obstacles = Obstacles(blinkers = List(4) { k ->
+                Blinker(260f + 440f * (k % 2) + jitter(r), 260f + 440f * (k / 2) + jitter(r), phase = 0.75f * k)
+            }))
+        }
+    }
+
+    private val GRID = floatArrayOf(150f, 370f, 590f, 810f)
+
+    private fun still(r: Random): Level {
         val n = 3 + r.nextInt(3)
         val cells = (0 until 16).shuffled(r).take(n)
-        val grid = floatArrayOf(150f, 370f, 590f, 810f)
         val holes = cells.mapIndexed { k, c ->
             val depth = if (k == 0) Depth.DEEP else if (r.nextBoolean()) Depth.MEDIUM else Depth.SHALLOW
-            HoleSpec(grid[c % 4] + jitter(r), grid[c / 4] + jitter(r), depth)
+            HoleSpec(GRID[c % 4] + jitter(r), GRID[c / 4] + jitter(r), depth)
         }
         val lattice = floatArrayOf(260f, 480f, 700f)
         val spots = (0 until 9).shuffled(r).map { lattice[it % 3] to lattice[it / 3] }

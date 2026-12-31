@@ -59,6 +59,7 @@ fun App(
     layers: RenderLayers = RenderLayers(),
     startGame: Game? = null,
 ) = GameHost(services) { mixer, theme, back ->
+    remember { BallPuzzleLevels.carryOver(services.store, "ball.") }
     var game by remember { mutableStateOf(startGame) }
     val exit = { game = null }
     when (game) {

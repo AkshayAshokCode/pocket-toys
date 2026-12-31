@@ -156,24 +156,3 @@ object HoleMazes {
         return best
     }
 }
-
-/**
- * The Ball Puzzle's level list: the dimple puzzles with the hole mazes mixed in, so
- * difficulty keeps climbing and the two kinds of level take turns. The hardest mazes
- * come last.
- */
-object BallPuzzleLevels {
-    val ALL: List<Level> = run {
-        val balls = Levels.ALL
-        val mazes = HoleMazes.ALL
-        val out = ArrayList<Level>()
-        out += balls[0]
-        out += balls[1]
-        for (i in 2 until balls.size) {
-            out += mazes[i - 2]
-            out += balls[i]
-        }
-        for (i in balls.size - 2 until mazes.size) out += mazes[i]
-        out
-    }
-}
