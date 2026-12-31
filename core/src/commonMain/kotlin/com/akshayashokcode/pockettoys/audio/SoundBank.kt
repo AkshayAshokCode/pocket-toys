@@ -5,7 +5,7 @@ import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class Sfx { SEAT, WALL, CLACK, LIP, WARN, RELEASE, SOLVED, PEG, BUMPER, DROP, BUBBLE, RING_TICK, RING_THUD, PEG_TOK, NOTE, BUZZ, TILE, GLASS }
+enum class Sfx { SEAT, WALL, CLACK, LIP, WARN, RELEASE, SOLVED, PEG, BUMPER, DROP, BUBBLE, RING_TICK, RING_THUD, PEG_TOK, NOTE, BUZZ, TILE, GLASS, WHOOSH, SPLASH, WARP, LATCH }
 
 /**
  * Synthesized placeholder sounds, ported from the Godot prototype (scripts/sound_synth.gd).
@@ -66,6 +66,14 @@ class SoundBank(val sampleRate: Int) {
         Sfx.BUZZ -> tone(0.4f, p(440f, 0.22f, 0.16f), p(466.16f, 0.22f, 0.16f), p(880f, 0.06f, 0.08f), attack = 0.004f)
         // Glass marbles touching: a bright ping with inharmonic partials, gone in a blink.
         Sfx.GLASS -> tone(0.12f, p(2350f, 0.22f, 0.03f), p(3710f, 0.1f, 0.018f), p(1580f, 0.06f, 0.025f), attack = 0.0008f)
+        // A tornado picking a ball up: two slides, winding upward together.
+        Sfx.WHOOSH -> slide(0.6f, 420f, 1250f, 0.2f, 0.22f) + slide(0.6f, 560f, 1700f, 0.1f, 0.2f)
+        // A ball rolling into water: a low "plip" with a drop after it.
+        Sfx.SPLASH -> slide(0.2f, 480f, 900f, 0.2f, 0.03f) + tone(0.2f, p(1320f, 0.12f, 0.03f, 0.07f), p(1760f, 0.07f, 0.03f, 0.11f), attack = 0.003f)
+        // Through a portal: a quick fall and a glassy ring at the other end.
+        Sfx.WARP -> slide(0.35f, 1500f, 600f, 0.16f, 0.06f) + tone(0.35f, p(1175f, 0.16f, 0.09f, 0.09f), p(1760f, 0.08f, 0.08f, 0.09f), attack = 0.003f)
+        // A button pressed and its door letting go: click, clunk.
+        Sfx.LATCH -> tone(0.3f, p(1500f, 0.2f, 0.012f), p(480f, 0.34f, 0.03f, 0.1f), p(960f, 0.12f, 0.02f, 0.1f), attack = 0.0015f)
     }
 
     /** A sine sweeping from [f0] to [f1] Hz over [length] seconds, decaying with time constant [decay]. */

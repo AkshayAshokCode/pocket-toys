@@ -38,6 +38,16 @@ class DexterityBoard(
         /** 0 normally; 0..1 while dropping through a trap (1 = gone). */
         var fall = 0f; internal set
         val isFalling: Boolean get() = fall > 0f
+        /** 0 normally; 0..1 while a tornado whirls it up and throws it back. */
+        var flight = 0f; internal set
+        val isFlying: Boolean get() = flight > 0f
+        /** How high above the board a flying ball is, 0..1, for drawing. */
+        var height = 0f; internal set
+        /** Off the board, dropping or flying: nothing touches it. */
+        val isAway: Boolean get() = fall > 0f || flight > 0f
+        internal var inRiver = false
+        /** The portal end it just came out of, which stays shut until it rolls clear. */
+        internal var portalLock = -1
         internal var overHole = -1
         internal var ignoreHole = -1
         internal var ignoreT = 0f
@@ -59,6 +69,35 @@ class DexterityBoard(
     private var posts: List<Post> = level.posts
     private var traps: List<Trap> = level.traps
     private var checkpoints: FloatArray? = level.checkpoints
+    private var obstacles: Obstacles = level.obstacles
+
+    /** Seconds since the level started, for everything that moves. Unlike [elapsed] it never stops. */
+    var clock = 0f; internal set
+
+    /** When each door's button was pressed on the [clock], or -1 while it is shut. */
+    var doorOpenedAt = FloatArray(0); private set
+
+    /** When each bowling pin toppled on the [clock], or -1 while it stands, and which way it fell. */
+    var pinDownAt = FloatArray(0); private set
+    var pinFallX = FloatArray(0); private set
+    var pinFallY = FloatArray(0); private set
+    var pinsStanding = 0; internal set
+    /** Where each pin is, standing or sliding, and how fast. */
+    var pinX = FloatArray(0); private set
+    var pinY = FloatArray(0); private set
+    internal var pinVX = FloatArray(0); private set
+    internal var pinVY = FloatArray(0); private set
+
+    /** Where each hockey player is along their rail, and how fast they are sliding. */
+    var keeperY = FloatArray(0); private set
+    private var keeperV = FloatArray(0)
+
+    // What the floor and air do to the ball being stepped; filled in by sampleFields.
+    private var pushX = 0f
+    private var pushY = 0f
+    private var drag = 0f
+    private var steer = 1f
+    private var slide = 1f
     /** Which checkpoints have been reached, for drawing and events. */
     var checkpointReached = BooleanArray(0); private set
 
@@ -66,15 +105,15 @@ class DexterityBoard(
      * The checkpoint to reach next. Checkpoints count only in order, so a short cut past
      * one leaves it (and every later one) red.
      */
-    var nextCheckpoint = 0; private set
+    var nextCheckpoint = 0; internal set
 
-    /** The goal takes a ball only once every checkpoint is reached. */
-    val goalOpen: Boolean get() = nextCheckpoint >= checkpointReached.size
+    /** The goal takes a ball only once every checkpoint is reached and every pin is down. */
+    val goalOpen: Boolean get() = nextCheckpoint >= checkpointReached.size && pinsStanding == 0
 
     /** Seconds since the start, frozen once solved. */
     var elapsed = 0f; private set
-    var isSolved = false; private set
-    var seatedCount = 0; private set
+    var isSolved = false; internal set
+    var seatedCount = 0; internal set
 
     private var accum = 0f
     private var solveHold = 0f
@@ -93,6 +132,7 @@ class DexterityBoard(
         posts = level.posts
         traps = level.traps
         checkpoints = level.checkpoints
+        obstacles = level.obstacles
         restart()
     }
 
@@ -101,6 +141,18 @@ class DexterityBoard(
         for (h in holes) h.occupant = -1
         checkpointReached = BooleanArray((checkpoints?.size ?: 0) / 2)
         nextCheckpoint = 0
+        clock = 0f
+        doorOpenedAt = FloatArray(obstacles.doors.size) { -1f }
+        pinDownAt = FloatArray(obstacles.pins.size) { -1f }
+        pinFallX = FloatArray(obstacles.pins.size)
+        pinFallY = FloatArray(obstacles.pins.size)
+        pinsStanding = obstacles.pins.size
+        pinX = FloatArray(pinsStanding) { obstacles.pins[it].x }
+        pinY = FloatArray(pinsStanding) { obstacles.pins[it].y }
+        pinVX = FloatArray(pinsStanding)
+        pinVY = FloatArray(pinsStanding)
+        keeperY = FloatArray(obstacles.keepers.size) { obstacles.keepers[it].run { (top + bottom) / 2f } }
+        keeperV = FloatArray(obstacles.keepers.size)
         val starts = level.starts
         for ((i, b) in balls.withIndex()) {
             b.isSeated = false
@@ -111,6 +163,10 @@ class DexterityBoard(
             b.ignoreT = 0f
             b.warn = 0f
             b.fall = 0f
+            b.flight = 0f
+            b.height = 0f
+            b.inRiver = false
+            b.portalLock = -1
             if (starts != null) {
                 b.x = starts[2 * i]; b.y = starts[2 * i + 1]
             } else {
@@ -133,6 +189,12 @@ class DexterityBoard(
             b.x = xy[2 * i]; b.y = xy[2 * i + 1]
             b.startX = b.x; b.startY = b.y
         }
+    }
+
+    /** Poses the first ball and everything that moves, without any physics. For pictures. */
+    fun showAt(x: Float, y: Float, clock: Float) {
+        this.clock = clock
+        balls[0].let { it.x = x; it.y = y }
     }
 
     private fun placeRandomly(b: Ball, index: Int) {
@@ -172,6 +234,37 @@ class DexterityBoard(
             val t = traps[i]
             if (dist(px, py, t.x, t.y) < TRAP_RADIUS + BALL_RADIUS * 2.5f) return false
         }
+        return isClearOfMovers(px, py)
+    }
+
+    /** The same for everything that moves, wherever it may get to. */
+    private fun isClearOfMovers(px: Float, py: Float): Boolean {
+        val o = obstacles
+        val r = BALL_RADIUS
+        for (v in o.rivers) if (rectDist(px, py, v.left, v.top, v.right, v.bottom) < r) return false
+        for (f in o.fans) if (f.contains(px, py)) return false
+        for (t in o.tornadoes) for (k in 0 until 48) {
+            val at = t.period * k / 48f
+            if (dist(px, py, t.x(at), t.y(at)) < t.reach + r) return false
+        }
+        for (s in o.spinners) if (dist(px, py, s.x, s.y) < s.length + Spinner.HALF + r * 1.3f) return false
+        for (s in o.sliders) {
+            val ex = kotlin.math.abs(s.dx)
+            val ey = kotlin.math.abs(s.dy)
+            if (rectDist(px, py, s.left - ex, s.top - ey, s.right + ex, s.bottom + ey) < r * 1.3f) return false
+        }
+        for (m in o.magnets) if (dist(px, py, m.x, m.y) < Magnet.RADIUS + r * 2f) return false
+        for (p in o.portals) {
+            if (dist(px, py, p.ax, p.ay) < Portal.RADIUS + r * 1.5f || dist(px, py, p.bx, p.by) < Portal.RADIUS + r * 1.5f) return false
+        }
+        for (k in o.blinkers) if (dist(px, py, k.x, k.y) < TRAP_RADIUS + r * 2f) return false
+        for (k in o.rods) if (kotlin.math.abs(px - k.x) < FoosballRod.HALF_X + FoosballRod.KICK + r * 1.3f) return false
+        for (k in o.hills) if (kotlin.math.abs(k.push(dist(px, py, k.x, k.y))) > 150f) return false
+        for (k in o.pits) if (k.depth(px, py) > -r * 1.2f) return false
+        for (k in o.pins) if (dist(px, py, k.x, k.y) < Pin.RADIUS + r * 1.5f) return false
+        for (k in o.keepers) if (rectDist(px, py, k.x - Keeper.HALF_X, k.top - k.half, k.x + Keeper.HALF_X, k.bottom + k.half) < r * 1.3f) return false
+        for (k in o.flippers) if (dist(px, py, k.x, k.y) < k.length + Flipper.HALF + r * 1.3f) return false
+        for (d in o.doors) if (rectDist(px, py, d.wall.left, d.wall.top, d.wall.right, d.wall.bottom) < r * 1.5f) return false
         return true
     }
 
@@ -190,11 +283,13 @@ class DexterityBoard(
     /** One physics step of [h] seconds. */
     fun step(h: Float) {
         if (!isSolved) elapsed += h
+        clock += h
         val ax = tilt.tiltX * ROLL_ACCEL * tuning.gravityGain
         val ay = tilt.tiltY * ROLL_ACCEL * tuning.gravityGain
         val aLen = sqrt(ax * ax + ay * ay)
-        val fr = tuning.rollingFriction
-        val decay = exp(-tuning.damping * h)
+        val friction = tuning.rollingFriction
+        val boardDecay = exp(-tuning.damping * h)
+        val fields = obstacles.hasFields
 
         for (i in 0 until balls.size) {
             val b = balls[i]
@@ -206,25 +301,41 @@ class DexterityBoard(
                 updateFalling(b, h)
                 continue
             }
+            if (b.isFlying) {
+                updateFlying(b, h)
+                continue
+            }
             var bx = ax
             var by = ay
+            var push = aLen
+            var fr = friction
+            var decay = boardDecay
+            if (fields) {
+                sampleFields(b)
+                bx = ax * steer + pushX
+                by = ay * steer + pushY
+                push = sqrt(bx * bx + by * by)
+                fr = friction * slide
+                decay = exp(-(tuning.damping * slide + drag) * h)
+            }
             val speed = sqrt(b.vx * b.vx + b.vy * b.vy)
             if (speed > 0f) {
                 val dv = fr * h
-                if (speed <= dv && aLen < fr) {
+                if (speed <= dv && push < fr) {
                     b.vx = 0f; b.vy = 0f
                 } else {
                     val k = min(dv, speed) / speed
                     b.vx -= b.vx * k; b.vy -= b.vy * k
                 }
-            } else if (aLen < fr) {
+            } else if (push < fr) {
                 bx = 0f; by = 0f // static friction holds a resting ball
             }
             b.vx = (b.vx + bx * h) * decay
             b.vy = (b.vy + by * h) * decay
             holeInteraction(b, i, h)
             if (!b.isSeated && traps.isNotEmpty()) trapInteraction(b, h)
-            if (b.isFalling) continue
+            if (!b.isSeated && !b.isFalling) obstacleInteraction(b, h)
+            if (b.isAway) continue
             val v = speedOf(b)
             if (v > MAX_SPEED) {
                 b.vx *= MAX_SPEED / v; b.vy *= MAX_SPEED / v
@@ -239,6 +350,14 @@ class DexterityBoard(
 
         collideWalls()
         if (walls.isNotEmpty() || posts.isNotEmpty()) collideObstacles()
+        if (obstacles.hasSolids) {
+            if (keeperY.isNotEmpty()) moveKeepers(h)
+            if (pinDownAt.isNotEmpty()) movePins(h)
+            collideMovers()
+            // A moving block may have shoved a ball into the frame or a wall: those win.
+            collideWalls()
+            if (walls.isNotEmpty() || posts.isNotEmpty()) collideObstacles()
+        }
         collideBalls()
         checkSolved(h)
     }
@@ -282,22 +401,370 @@ class DexterityBoard(
     private fun trapInteraction(b: Ball, h: Float) {
         for (i in 0 until traps.size) {
             val t = traps[i]
-            val dx = b.x - t.x
-            val dy = b.y - t.y
+            if (holeRim(b, t.x, t.y, h)) return
+        }
+    }
+
+    /** Tips [b] toward an open hole at ([x], [y]) if it is over the rim. True once it drops. */
+    private fun holeRim(b: Ball, x: Float, y: Float, h: Float): Boolean {
+        val dx = b.x - x
+        val dy = b.y - y
+        val d = sqrt(dx * dx + dy * dy)
+        if (d >= TRAP_RADIUS) return false
+        if (d < TRAP_RADIUS * 0.45f) {
+            b.fall = 0.0001f
+            b.trapX = x; b.trapY = y
+            b.vx = 0f; b.vy = 0f
+            b.overHole = -1
+            events.trapped()
+            return true
+        }
+        val k = TRAP_PULL * h / d
+        b.vx -= dx * k
+        b.vy -= dy * k
+        return false
+    }
+
+    // ── Things that move, push and open ──────────────────────────────────────
+
+    /** Adds up what the ground, water, air and magnets do to [b] where it is now. */
+    private fun sampleFields(b: Ball) {
+        val o = obstacles
+        pushX = 0f; pushY = 0f
+        drag = 0f; steer = 1f; slide = 1f
+        for (i in 0 until o.patches.size) {
+            val p = o.patches[i]
+            if (!p.contains(b.x, b.y)) continue
+            if (p.ground == Ground.ICE) {
+                steer = ICE_STEER; slide = 0f
+            } else {
+                drag += if (p.ground == Ground.SAND) SAND_DRAG else HONEY_DRAG
+            }
+        }
+        for (i in 0 until o.hills.size) {
+            val k = o.hills[i]
+            val dx = b.x - k.x
+            val dy = b.y - k.y
             val d = sqrt(dx * dx + dy * dy)
-            if (d >= TRAP_RADIUS) continue
-            if (d < TRAP_RADIUS * 0.45f) {
-                b.fall = 0.0001f
-                b.trapX = t.x; b.trapY = t.y
-                b.vx = 0f; b.vy = 0f
-                b.overHole = -1
-                events.trapped()
+            val f = k.push(d)
+            if (f == 0f || d < 0.001f) continue
+            pushX += dx / d * f
+            pushY += dy / d * f
+        }
+        var wet = false
+        for (i in 0 until o.rivers.size) {
+            val r = o.rivers[i]
+            if (!r.contains(b.x, b.y)) continue
+            // Drag toward the water's speed, not toward rest.
+            pushX += r.flowX * River.DRAG
+            pushY += r.flowY * River.DRAG
+            drag += River.DRAG
+            wet = true
+        }
+        if (wet && !b.inRiver) events.splashed((speedOf(b) / 900f).coerceIn(0f, 1f))
+        b.inRiver = wet
+        for (i in 0 until o.fans.size) {
+            val f = o.fans[i]
+            if (!f.contains(b.x, b.y)) continue
+            val s = f.strength(clock)
+            pushX += f.pushX * s
+            pushY += f.pushY * s
+        }
+        for (i in 0 until o.magnets.size) {
+            val m = o.magnets[i]
+            val dx = m.x - b.x
+            val dy = m.y - b.y
+            val d = sqrt(dx * dx + dy * dy)
+            if (d >= m.reach || d < 0.001f) continue
+            val k = m.pull * m.strength(clock) * (1f - d / m.reach) / d
+            pushX += dx * k
+            pushY += dy * k
+        }
+        for (i in 0 until o.tornadoes.size) {
+            val t = o.tornadoes[i]
+            val dx = t.x(clock) - b.x
+            val dy = t.y(clock) - b.y
+            val d = sqrt(dx * dx + dy * dy)
+            if (d >= t.reach || d < 0.001f) continue
+            // In, and round.
+            val k = (1f - d / t.reach) / d
+            pushX += (dx * TORNADO_PULL - dy * TORNADO_SWIRL) * k
+            pushY += (dy * TORNADO_PULL + dx * TORNADO_SWIRL) * k
+        }
+    }
+
+    /** Tornado feet, lidded holes, portals and buttons. */
+    private fun obstacleInteraction(b: Ball, h: Float) {
+        val o = obstacles
+        for (i in 0 until o.tornadoes.size) {
+            val t = o.tornadoes[i]
+            val tx = t.x(clock)
+            val ty = t.y(clock)
+            if (dist(b.x, b.y, tx, ty) >= Tornado.CORE) continue
+            b.flight = 0.0001f
+            b.trapX = tx; b.trapY = ty
+            b.vx = 0f; b.vy = 0f
+            b.overHole = -1
+            events.whirled()
+            return
+        }
+        for (i in 0 until o.pits.size) {
+            val p = o.pits[i]
+            if (p.depth(b.x, b.y) <= PIT_EDGE) continue
+            b.fall = 0.0001f
+            // It goes under a little further on, the way it was rolling.
+            b.trapX = b.x + b.vx * 0.04f; b.trapY = b.y + b.vy * 0.04f
+            b.vx = 0f; b.vy = 0f
+            b.overHole = -1
+            if (p.water) events.splashed(1f)
+            events.trapped()
+            return
+        }
+        for (i in 0 until o.blinkers.size) {
+            val k = o.blinkers[i]
+            if (k.aperture(clock) < 0.5f) continue
+            if (holeRim(b, k.x, k.y, h)) return
+        }
+        for (i in 0 until o.portals.size) {
+            val p = o.portals[i]
+            for (end in 0..1) {
+                val ex = if (end == 0) p.ax else p.bx
+                val ey = if (end == 0) p.ay else p.by
+                val d = dist(b.x, b.y, ex, ey)
+                val id = 2 * i + end
+                if (b.portalLock == id) {
+                    if (d > Portal.RADIUS + BALL_RADIUS * 0.5f) b.portalLock = -1
+                    continue
+                }
+                if (d >= Portal.ENTER) continue
+                b.x = if (end == 0) p.bx else p.ax
+                b.y = if (end == 0) p.by else p.ay
+                b.portalLock = 2 * i + 1 - end
+                events.teleported()
                 return
             }
-            val k = TRAP_PULL * h / d
-            b.vx -= dx * k
-            b.vy -= dy * k
         }
+        for (i in 0 until o.doors.size) {
+            if (doorOpenedAt[i] >= 0f) continue
+            val d = o.doors[i]
+            if (dist(b.x, b.y, d.buttonX, d.buttonY) >= Door.BUTTON_RADIUS) continue
+            doorOpenedAt[i] = clock
+            events.doorOpened()
+        }
+    }
+
+    /** Whirled up and round the tornado's foot, then thrown in an arc back to its start. */
+    private fun updateFlying(b: Ball, h: Float) {
+        b.flight += h / FLIGHT_TIME
+        if (b.flight >= 1f) {
+            b.flight = 0f
+            b.height = 0f
+            b.x = b.startX; b.y = b.startY
+            b.vx = 0f; b.vy = 0f
+            b.inRiver = false
+            b.portalLock = -1
+            events.wallHit(0.5f)
+            return
+        }
+        val f = b.flight
+        val a = f * WHIRL_TURNS * TAU
+        val r = 12f + 40f * minOf(f / WHIRL_PART, 1f)
+        val wx = b.trapX + kotlin.math.cos(a) * r
+        val wy = b.trapY + kotlin.math.sin(a) * r
+        if (f < WHIRL_PART) {
+            b.x = wx; b.y = wy
+            b.height = f / WHIRL_PART * 0.6f
+        } else {
+            val q = (f - WHIRL_PART) / (1f - WHIRL_PART)
+            b.x = lerp(wx, b.startX, q)
+            b.y = lerp(wy, b.startY, q)
+            b.height = 0.6f * (1f - q) + 2.4f * q * (1f - q)
+        }
+    }
+
+    /** Hockey players slide after the ball, as fast as they can. */
+    private fun moveKeepers(h: Float) {
+        val b = balls[0]
+        for (i in keeperY.indices) {
+            val k = obstacles.keepers[i]
+            val aim = if (b.isAway) (k.top + k.bottom) / 2f else b.y.coerceIn(k.top, k.bottom)
+            val step = (aim - keeperY[i]).coerceIn(-k.speed * h, k.speed * h)
+            keeperY[i] += step
+            keeperV[i] = step / h
+        }
+    }
+
+    /** Pin [i] goes over, sliding off at ([vx], [vy]). */
+    private fun topple(i: Int, vx: Float, vy: Float) {
+        val v = sqrt(vx * vx + vy * vy).coerceAtLeast(1f)
+        pinDownAt[i] = clock
+        pinFallX[i] = vx / v; pinFallY[i] = vy / v
+        val k = min(1f, PIN_MAX_SPEED / v)
+        pinVX[i] = vx * k; pinVY[i] = vy * k
+        pinsStanding--
+        if (pinsStanding == 0) events.doorOpened() else events.postHit(0.55f, false)
+    }
+
+    /** Fallen pins slide to a stop, and fell the standing ones they run into. */
+    private fun movePins(h: Float) {
+        val decay = exp(-Pin.DRAG * h)
+        for (i in pinDownAt.indices) {
+            val age = clock - pinDownAt[i]
+            if (pinDownAt[i] < 0f || age >= Pin.LIFE) continue
+            pinX[i] += pinVX[i] * h
+            pinY[i] += pinVY[i] * h
+            pinVX[i] *= decay
+            pinVY[i] *= decay
+            // It lies between its foot and its head, which swings down as it falls.
+            val down = min(age / Pin.FALL, 1f) * Pin.LENGTH
+            val swing = if (age < Pin.FALL) Pin.LENGTH / Pin.FALL else 0f
+            for (j in pinDownAt.indices) {
+                if (pinDownAt[j] >= 0f) continue
+                val rx = pinX[j] - pinX[i]
+                val ry = pinY[j] - pinY[i]
+                val t = (rx * pinFallX[i] + ry * pinFallY[i]).coerceIn(0f, down)
+                val dx = rx - pinFallX[i] * t
+                val dy = ry - pinFallY[i] * t
+                val d = sqrt(dx * dx + dy * dy)
+                if (d >= Pin.BODY + Pin.RADIUS || d < 0.0001f) continue
+                val nx = dx / d
+                val ny = dy / d
+                val sweep = if (down > 0f) swing * t / down else 0f
+                val into = (pinVX[i] + pinFallX[i] * sweep) * nx + (pinVY[i] + pinFallY[i] * sweep) * ny
+                if (into <= 0f) continue
+                if (into >= Pin.TOPPLE_PIN) topple(j, nx * into * PIN_PASS, ny * into * PIN_PASS)
+                // Either way it gives up the speed it hit with.
+                val lost = (pinVX[i] * nx + pinVY[i] * ny).coerceAtLeast(0f) * PIN_PASS
+                pinVX[i] -= nx * lost
+                pinVY[i] -= ny * lost
+            }
+        }
+    }
+
+    /** Everything solid that moves or can be moved. */
+    private fun collideMovers() {
+        val o = obstacles
+        for (i in 0 until balls.size) {
+            val b = balls[i]
+            if (b.isSeated || b.isAway) continue
+            var impact = 0f
+            for (k in 0 until o.doors.size) {
+                if (doorOpenedAt[k] >= 0f) continue
+                val w = o.doors[k].wall
+                impact = maxOf(impact, hitRect(b, w.left, w.top, w.right, w.bottom, 0f, 0f))
+            }
+            for (k in 0 until o.sliders.size) {
+                val s = o.sliders[k]
+                val sx = s.offsetX(clock)
+                val sy = s.offsetY(clock)
+                impact = maxOf(impact, hitRect(b, s.left + sx, s.top + sy, s.right + sx, s.bottom + sy, s.speedX(clock), s.speedY(clock)))
+            }
+            for (k in 0 until o.magnets.size) {
+                val m = o.magnets[k]
+                impact = maxOf(impact, hitRound(b, m.x, m.y, Magnet.RADIUS, 0f, 0f))
+            }
+            for (k in 0 until o.spinners.size) {
+                val s = o.spinners[k]
+                impact = maxOf(impact, hitRound(b, s.x, s.y, Spinner.HUB, 0f, 0f))
+                for (arm in 0 until s.arms) {
+                    val a = s.angle(clock, arm)
+                    val ux = kotlin.math.cos(a)
+                    val uy = kotlin.math.sin(a)
+                    // The nearest point along the arm, and how fast the arm sweeps there.
+                    val t = ((b.x - s.x) * ux + (b.y - s.y) * uy).coerceIn(0f, s.length)
+                    impact = maxOf(impact, hitRound(b, s.x + ux * t, s.y + uy * t, Spinner.HALF, -uy * t * s.omega, ux * t * s.omega))
+                }
+            }
+            for (k in 0 until o.pins.size) {
+                if (pinDownAt[k] >= 0f) continue
+                val p = o.pins[k]
+                val dx = p.x - b.x
+                val dy = p.y - b.y
+                val d = sqrt(dx * dx + dy * dy)
+                if (d >= BALL_RADIUS + Pin.RADIUS || d < 0.0001f) continue
+                val into = (b.vx * dx + b.vy * dy) / d
+                if (into < Pin.TOPPLE) {
+                    hitRound(b, p.x, p.y, Pin.RADIUS, 0f, 0f)
+                    continue
+                }
+                // Over it goes, and the heavy ball rolls on, a little slower.
+                b.vx -= dx / d * into * PIN_COST
+                b.vy -= dy / d * into * PIN_COST
+                topple(k, dx / d * into * PIN_KICK, dy / d * into * PIN_KICK)
+            }
+            for (k in 0 until o.keepers.size) {
+                val p = o.keepers[k]
+                val y = keeperY[k]
+                val hit = hitRect(b, p.x - Keeper.HALF_X, y - p.half, p.x + Keeper.HALF_X, y + p.half, 0f, keeperV[k])
+                if (hit > 40f) events.postHit((hit / 1200f).coerceIn(0f, 1f), false)
+            }
+            for (k in 0 until o.flippers.size) {
+                val f = o.flippers[k]
+                val a = f.angle(clock)
+                val ux = kotlin.math.cos(a)
+                val uy = kotlin.math.sin(a)
+                val t = ((b.x - f.x) * ux + (b.y - f.y) * uy).coerceIn(0f, f.length)
+                val w = f.omega(clock)
+                impact = maxOf(impact, hitRound(b, f.x + ux * t, f.y + uy * t, Flipper.HALF, -uy * t * w, ux * t * w))
+            }
+            for (k in 0 until o.rods.size) {
+                val rod = o.rods[k]
+                val x = rod.x + rod.foot(clock)
+                if (kotlin.math.abs(b.x - x) > BALL_RADIUS + FoosballRod.HALF_X) continue
+                val kick = rod.footSpeed(clock)
+                val slide = rod.slideSpeed(clock)
+                for (man in 0 until rod.men) {
+                    val y = rod.manY(clock, man)
+                    val hit = hitRect(
+                        b, x - FoosballRod.HALF_X, y - FoosballRod.HALF_Y, x + FoosballRod.HALF_X, y + FoosballRod.HALF_Y, kick, slide,
+                    )
+                    if (hit > 40f) events.postHit((hit / 1200f).coerceIn(0f, 1f), false)
+                }
+            }
+            if (impact > 40f) events.wallHit((impact / 1500f).coerceIn(0f, 1f))
+        }
+    }
+
+    /** Pushes [b] out of a round thing moving at ([mx], [my]) px/s and bounces it. Returns the impact speed. */
+    private fun hitRound(b: Ball, x: Float, y: Float, radius: Float, mx: Float, my: Float): Float {
+        val minD = BALL_RADIUS + radius
+        val dx = b.x - x
+        val dy = b.y - y
+        val d = sqrt(dx * dx + dy * dy)
+        if (d >= minD || d < 0.0001f) return 0f
+        return bounceOff(b, dx / d, dy / d, minD - d, mx, my)
+    }
+
+    /** The same for a rectangle. */
+    private fun hitRect(b: Ball, left: Float, top: Float, right: Float, bottom: Float, mx: Float, my: Float): Float {
+        val dx = b.x - b.x.coerceIn(left, right)
+        val dy = b.y - b.y.coerceIn(top, bottom)
+        val d2 = dx * dx + dy * dy
+        if (d2 >= BALL_RADIUS * BALL_RADIUS) return 0f
+        if (d2 > 1e-6f) {
+            val d = sqrt(d2)
+            return bounceOff(b, dx / d, dy / d, BALL_RADIUS - d, mx, my)
+        }
+        // Centre inside: leave by the nearest side.
+        val l = b.x - left
+        val r = right - b.x
+        val t = b.y - top
+        val bt = bottom - b.y
+        val m = minOf(minOf(l, r), minOf(t, bt))
+        val nx = if (m == l) -1f else if (m == r) 1f else 0f
+        val ny = if (nx != 0f) 0f else if (m == t) -1f else 1f
+        return bounceOff(b, nx, ny, m + BALL_RADIUS, mx, my)
+    }
+
+    private fun bounceOff(b: Ball, nx: Float, ny: Float, push: Float, mx: Float, my: Float): Float {
+        b.x += nx * push
+        b.y += ny * push
+        val vn = (b.vx - mx) * nx + (b.vy - my) * ny
+        if (vn >= 0f) return 0f
+        val k = (1f + tuning.wallBounce) * vn
+        b.vx -= k * nx
+        b.vy -= k * ny
+        return -vn
     }
 
     /** Reaching the next checkpoint turns it green and makes it the ball's new start. */
@@ -325,12 +792,14 @@ class DexterityBoard(
         }
         for (j in 0 until balls.size) {
             val o = balls[j]
-            if (o === b || o.isFalling) continue
+            if (o === b || o.isAway) continue
             if (dist(o.x, o.y, b.startX, b.startY) < BALL_RADIUS * 2.2f) return // wait for room
         }
         b.x = b.startX; b.y = b.startY
         b.vx = 0f; b.vy = 0f
         b.fall = 0f
+        b.inRiver = false
+        b.portalLock = -1
     }
 
     private fun seat(b: Ball, ballIndex: Int, holeIndex: Int) {
@@ -411,7 +880,7 @@ class DexterityBoard(
         val bounce = tuning.wallBounce
         for (i in 0 until balls.size) {
             val b = balls[i]
-            if (b.isSeated) continue
+            if (b.isSeated || b.isFlying) continue
             var impact = 0f
             if (b.x < lo) {
                 b.x = lo
@@ -437,7 +906,7 @@ class DexterityBoard(
         val bounce = tuning.wallBounce
         for (i in 0 until balls.size) {
             val b = balls[i]
-            if (b.isSeated || b.isFalling) continue
+            if (b.isSeated || b.isAway) continue
             var wallImpact = 0f
             for (k in 0 until walls.size) {
                 val w = walls[k]
@@ -513,7 +982,7 @@ class DexterityBoard(
             for (j in i + 1 until balls.size) {
                 val a = balls[i]
                 val b = balls[j]
-                if (a.isFalling || b.isFalling) continue
+                if (a.isAway || b.isAway) continue
                 val dx = b.x - a.x
                 val dy = b.y - a.y
                 val dist = sqrt(dx * dx + dy * dy)
@@ -614,6 +1083,28 @@ class DexterityBoard(
         const val TRAP_PULL = 2600f
         /** Seconds to drop out of sight through a trap. */
         const val FALL_TIME = 0.25f
+        /** On ice, how much of the tilt still steers. */
+        const val ICE_STEER = 0.42f
+        /** How fast honey eats a ball's speed, per second. */
+        const val HONEY_DRAG = 8f
+        const val SAND_DRAG = 5f
+        /** How far over a pond's or gutter's edge a ball gets before it is lost. */
+        const val PIT_EDGE = 5f
+        /** The part of its speed a ball loses knocking a pin over. */
+        const val PIN_COST = 0.2f
+        /** How much faster than the blow a pin flies off, and the most it can do, px/s. */
+        const val PIN_KICK = 1.15f
+        const val PIN_MAX_SPEED = 1300f
+        /** The part of its speed a pin hands to one it runs into. */
+        const val PIN_PASS = 0.75f
+        /** A tornado's pull inward and round, px/s² near its foot. */
+        const val TORNADO_PULL = 2600f
+        const val TORNADO_SWIRL = 1700f
+        /** Seconds from being picked up to landing back at the start, */
+        const val FLIGHT_TIME = 1.3f
+        /** of which this part is spent whirling round, this many times. */
+        const val WHIRL_PART = 0.45f
+        const val WHIRL_TURNS = 5f
         const val BUMPER_GAIN = 1.15f
         const val BUMPER_KICK = 260f
 
@@ -626,6 +1117,8 @@ class DexterityBoard(
             Triple(250f, 240f, Depth.SHALLOW),
         )
 
+        private fun rectDist(x: Float, y: Float, l: Float, t: Float, r: Float, b: Float) =
+            dist(x, y, x.coerceIn(l, r), y.coerceIn(t, b))
         private fun speedOf(b: Ball) = sqrt(b.vx * b.vx + b.vy * b.vy)
         private fun dist(ax: Float, ay: Float, bx: Float, by: Float): Float {
             val dx = ax - bx

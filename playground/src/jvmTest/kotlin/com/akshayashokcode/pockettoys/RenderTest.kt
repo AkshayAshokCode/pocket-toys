@@ -1,6 +1,7 @@
 package com.akshayashokcode.pockettoys
 
 import com.akshayashokcode.pockettoys.engine.BallTargets
+import com.akshayashokcode.pockettoys.engine.Adventures
 import com.akshayashokcode.pockettoys.engine.DailyBoards
 import com.akshayashokcode.pockettoys.engine.ringtoss.DailyTanks
 import com.akshayashokcode.pockettoys.engine.ringtoss.RingTargets
@@ -130,6 +131,16 @@ class RenderTest {
     }
 
     @Test
+    fun adventureScreenshots() {
+        for ((i, level) in Adventures.ALL.withIndex()) {
+            val board = DexterityBoard(Tuning(), FixedTilt(), random = Random(3), level = level)
+            repeat(200) { board.step(DexterityBoard.STEP) }
+            val image = renderBoard(board, BoardRenderer(BallPuzzleBoard), 700)
+            ImageIO.write(image.toAwtImage(), "png", File(outDir, "adventure-${i + 1}.png"))
+        }
+    }
+
+    @Test
     fun checkpointFlagsTurnGreen() {
         val level = com.akshayashokcode.pockettoys.engine.HoleMazes.ALL.first { it.name == "Four Rows" }
         val board = DexterityBoard(Tuning(), FixedTilt(), random = Random(3), level = level)
@@ -145,9 +156,9 @@ class RenderTest {
 
     @Test
     fun obstaclePhysicsAllocatesNothingPerFrame() {
-        for (name in listOf("Bumpers", "Gauntlet", "Trapdoors")) {
+        for (name in listOf("Bumpers", "Gauntlet", "Trapdoors") + Adventures.ALL.map { it.name }) {
             val tilt = FixedTilt()
-            val board = DexterityBoard(Tuning(), tilt, random = Random(5), level = Levels.ALL.first { it.name == name })
+            val board = DexterityBoard(Tuning(), tilt, random = Random(5), level = BallPuzzleLevels.ALL.first { it.name == name })
             var dir = 0f
             fun run(frames: Int) = repeat(frames) {
                 if (it % 90 == 0) { dir += 77f; tilt.set(12f, dir) } // keep balls moving into everything
@@ -249,6 +260,13 @@ class RenderTest {
         val skinned = MapStore().apply {
             putFloat("ball.skin.balls", 3f); putFloat("ball.skin.frame", 1f)
             putFloat("rings.skin.rings", 2f); putFloat("rings.skin.shell", 1f)
+        }
+        // An obstacle board as the player sees it, and the longest level names in the list.
+        for (name in listOf("First Crossing", "Dust Devil", "Grand Tour")) shot("ball-game-${name.lowercase().replace(' ', '-')}", 90) {
+            BallPuzzleGame(
+                PlatformServices(unlockAll = true, startLevel = BallPuzzleLevels.ALL.indexOfFirst { it.name == name }), null, RenderLayers(), BackHandlers(),
+                levels = BallPuzzleLevels.ALL, progressPrefix = "ball.", showPerf = false, onExit = {},
+            )
         }
         shot("ball-skinned", 90) {
             BallPuzzleGame(PlatformServices(store = skinned, unlockAll = true), null, RenderLayers(), BackHandlers(), progressPrefix = "ball.", showPerf = false, onExit = {})
@@ -352,6 +370,30 @@ class RenderTest {
         val perFrame = (allocatedBytes() - before) / 1000.0
         println("ring toss physics + bubbles: $perFrame bytes/frame")
         assertTrue(perFrame < 1.0, "ring toss allocates $perFrame bytes per frame")
+    }
+
+    /** Obstacles are drawn afresh every frame, so that must allocate next to nothing (a rounded block costs ~25 bytes on Skia). */
+    @Test
+    fun obstacleDrawingAllocatesNextToNothing() {
+        val image = ImageBitmap(300, 300) // small: only the allocations matter
+        val canvas = Canvas(image)
+        val scope = CanvasDrawScope()
+        for (level in Adventures.ALL) {
+            val board = DexterityBoard(Tuning(), FixedTilt(), random = Random(3), level = level)
+            val renderer = BoardRenderer(BallPuzzleBoard)
+            renderer.prepare(0.28f, level)
+            val drawBlock: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { renderer.draw(this, board, 15f, 15f, 0.28f) }
+            fun frame() {
+                board.advance(1f / 60f)
+                scope.draw(Density(1f), LayoutDirection.Ltr, canvas, Size(300f, 300f), drawBlock)
+            }
+            repeat(200) { frame() }
+            val before = allocatedBytes()
+            repeat(100) { frame() }
+            val perFrame = (allocatedBytes() - before) / 100.0
+            println("${level.name} drawing: $perFrame bytes/frame")
+            assertTrue(perFrame < 1_000, "${level.name} allocates $perFrame bytes per frame")
+        }
     }
 
     @Test

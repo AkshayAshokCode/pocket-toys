@@ -31,6 +31,11 @@ class Level(
     /** Spots (x, y pairs) that become a ball's new start once it rolls over them. */
     val checkpoints: FloatArray? = null,
     val hint: String = "",
+    /** Everything that moves, pushes or opens. */
+    val obstacles: Obstacles = Obstacles.None,
+    val floor: Floor = Floor.CARD,
+    /** Three-star time in seconds, or 0 to work it out from the layout (see BallTargets). */
+    val par: Float = 0f,
 ) {
     val ballCount: Int get() = holes.size
 

@@ -30,6 +30,8 @@ import com.akshayashokcode.pockettoys.engine.DexterityBoard.Companion.HOLE_RADIU
 import com.akshayashokcode.pockettoys.engine.DexterityBoard.Companion.LIP
 import com.akshayashokcode.pockettoys.engine.DexterityBoard.Companion.SIZE
 import com.akshayashokcode.pockettoys.engine.Depth
+import com.akshayashokcode.pockettoys.engine.Floor
+import com.akshayashokcode.pockettoys.engine.Obstacles
 import com.akshayashokcode.pockettoys.engine.Level
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
@@ -53,7 +55,12 @@ import kotlin.math.sqrt
  * prebuilt image brushes, because Compose's drawImage allocates on Skia (iOS, desktop)
  * on every call. Kotlin/Native on iOS is where GC hitches would hurt.
  */
-class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLayers = RenderLayers()) {
+class BoardRenderer(private val baseTheme: BoardTheme, private val layers: RenderLayers = RenderLayers()) {
+
+    /** [baseTheme] on the current level's floor. */
+    private var theme = baseTheme
+    private var builtFloor = Floor.CARD
+    private val obstacles = ObstaclePainter()
 
     /** An image and the brush that paints it, from (0, 0) at its own pixel size. */
     private class Texture(val brush: ShaderBrush, val width: Float, val height: Float)
@@ -79,7 +86,6 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
     private val sunkBallFilter = ColorFilter.lighting(
         Color(theme.ballTint.red * 0.88f, theme.ballTint.green * 0.88f, theme.ballTint.blue * 0.88f), Color.Black,
     )
-    private val pipColor = theme.hole.copy(alpha = 0.45f)
 
     /** Lifts a tinted ball's shadow side a little, so gold reads as gold rather than olive. */
     private fun tintLift(t: Color) = Color(t.red * 0.2f, t.green * 0.2f, t.blue * 0.2f)
@@ -102,7 +108,9 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
      */
     fun prepare(scale: Float, level: Level) {
         if (scale == builtScale && level === builtLevel) return
-        if (scale != builtScale) {
+        if (scale != builtScale || level.floor != builtFloor) {
+            theme = baseTheme.on(level.floor)
+            builtFloor = level.floor
             val ballPx = ceil(2f * BALL_RADIUS * scale).toInt().coerceAtLeast(8)
             ball = texture(imageFromArgb(TextureGen.steelBall(ballPx), ballPx, ballPx))
             softDot = texture(imageFromArgb(TextureGen.softDot(SOFT_DOT_PX), SOFT_DOT_PX, SOFT_DOT_PX))
@@ -142,6 +150,7 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
                 translate(backgroundPad.toFloat(), backgroundPad.toFloat())
                 scale(scale, scale, pivot = Offset.Zero)
             }) {
+                clipRect(LIP, LIP, SIZE - LIP, SIZE - LIP) { obstacles.drawStatic(this, level) }
                 drawGuide(level)
                 drawHoles(level)
                 drawTraps(level)
@@ -170,8 +179,14 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
             translate(ox, oy)
             scale(scale, scale, pivot = Offset.Zero)
         }) {
-            if (board.level.checkpoints != null) drawFlags(board)
-            if (layers.balls) drawBalls(board)
+            if (board.level.checkpoints != null || !board.goalOpen) drawFlags(board)
+            val live = board.level.obstacles !== Obstacles.None
+            if (live) clipRect(LIP, LIP, SIZE - LIP, SIZE - LIP) { obstacles.drawUnder(this, board) }
+            if (layers.balls) drawBalls(board, flying = false)
+            if (live) {
+                obstacles.drawOver(this, board)
+                if (layers.balls) drawBalls(board, flying = true)
+            }
             drawGlare()
         }
     }
@@ -182,7 +197,6 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
     private val flagGreen = theme.flagDone
     private val flagRedSpot = theme.flag.copy(alpha = 0.25f)
     private val flagGreenSpot = theme.flagDone.copy(alpha = 0.35f)
-    private val goalCover = theme.board.copy(alpha = 0.72f)
     private val goalRing = Stroke(width = 5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f)))
 
     /**
@@ -190,7 +204,7 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
      * the goal is covered over, a dashed ring showing where it will open.
      */
     private fun DrawScope.drawFlags(board: DexterityBoard) {
-        val cp = board.level.checkpoints ?: return
+        val cp = board.level.checkpoints ?: NO_FLAGS
         val reached = board.checkpointReached
         for (k in 0 until cp.size / 2) {
             val x = cp[2 * k]
@@ -204,7 +218,7 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
             val holes = board.holes
             for (i in 0 until holes.size) {
                 val c = Offset(holes[i].x, holes[i].y)
-                drawCircle(goalCover, radius = HOLE_RADIUS + 6f, center = c)
+                drawCircle(theme.board.copy(alpha = 0.72f), radius = HOLE_RADIUS + 6f, center = c)
                 drawCircle(theme.guide.copy(alpha = 0.5f), radius = HOLE_RADIUS, center = c, style = goalRing)
             }
         }
@@ -236,6 +250,7 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
             theme.board, topLeft = Offset(LIP, LIP), size = Size(SIZE - 2 * LIP, SIZE - 2 * LIP),
             cornerRadius = CornerRadius(BOARD_CORNER - LIP),
         )
+        clipRect(LIP, LIP, SIZE - LIP, SIZE - LIP) { drawScenery(builtFloor) }
         // Grain: one texel per screen pixel, as in the prototype.
         val grain = imageFromArgb(TextureGen.grain(GRAIN_PX), GRAIN_PX, GRAIN_PX)
         val grainBrush = ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated))
@@ -263,16 +278,21 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
 
     private fun DrawScope.drawHoles(level: Level) {
         val images = holeTextures
+        val pips = if (level.floor == Floor.NIGHT) theme.holeRim else theme.hole.copy(alpha = 0.45f)
         for (hole in level.holes) {
             val x = hole.x
             val y = hole.y
             val depth = hole.depth
+            // On a busy floor a painted ring picks the goals out.
+            if (level.floor != Floor.CARD) {
+                drawCircle(theme.holeRim.copy(alpha = 0.75f), radius = HOLE_RADIUS + 11f, center = Offset(x, y), style = Stroke(4f))
+            }
             drawTexture(images[depth.ordinal], x, y, HOLE_DRAW)
             // Depth pips under each dimple (1 to 3), so testers can learn the grips.
             val d = depth.ordinal
             for (p in 0..d) {
                 val px = (p - d * 0.5f) * 14f
-                drawCircle(pipColor, radius = 4f, center = Offset(x + px, y + HOLE_RADIUS + 22f))
+                drawCircle(pips, radius = 4f, center = Offset(x + px, y + HOLE_RADIUS + 22f))
             }
         }
     }
@@ -356,7 +376,8 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
 
     // ── Per frame ────────────────────────────────────────────────────────────
 
-    private fun DrawScope.drawBalls(board: DexterityBoard) {
+    /** The balls on the board, or those a tornado has thrown in the air. */
+    private fun DrawScope.drawBalls(board: DexterityBoard, flying: Boolean) {
         val balls = board.balls
         val r = BALL_RADIUS
         // The light's reflections, at most 0.6 away from centre.
@@ -365,26 +386,35 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
         val ll = sqrt(lx * lx + ly * ly)
         if (ll > 0.6f) { lx *= 0.6f / ll; ly *= 0.6f / ll }
 
+        val pool = board.level.floor == Floor.BAIZE
+
         // Shadows first, so no ball's shadow falls on another ball.
         for (i in 0 until balls.size) {
             val b = balls[i]
-            if (b.isFalling) continue
+            if (b.isFalling || b.isFlying != flying) continue
             val sunk = b.isSeated
             val k = r * (if (sunk) 0.45f else 1f)
             val ox = (0.18f - lx * 0.6f) * k
             val oy = (0.3f - ly * 0.6f) * k
-            val sr = r * (if (sunk) 1.15f else 1.35f)
-            drawTexture(softDot, b.x + ox, b.y + oy, sr, alpha = if (sunk) 0.28f else 0.42f, filter = shadowFilter)
+            // A ball in the air leaves a wider, fainter shadow, further off.
+            val up = b.height
+            val sr = r * (if (sunk) 1.15f else 1.35f + 0.5f * up)
+            drawTexture(
+                softDot, b.x + ox + 26f * up, b.y + oy + 60f * up, sr,
+                alpha = if (sunk) 0.28f else 0.42f - 0.18f * up, filter = shadowFilter,
+            )
         }
         for (i in 0 until balls.size) {
             val b = balls[i]
+            if (b.isFlying != flying) continue
             if (b.fall >= 1f) continue // gone through a trap, waiting to come back
             val sunk = b.isSeated
             // Dropping through a trap: shrinks and darkens as it falls away.
             val f = b.fall
-            val s = if (sunk) 0.95f else 1f - 0.55f * f
+            // Up on a hill it is a little nearer the eye.
+            val s = if (sunk) 0.95f else 1f - 0.55f * f + 0.7f * b.height + 0.16f * board.level.obstacles.heightAt(b.x, b.y)
             val alpha = 1f - f * f
-            drawTexture(ball, b.x, b.y, r * s, alpha = alpha, filter = if (sunk || f > 0f) sunkBallFilter else ballFilter)
+            drawTexture(ball, b.x, b.y, r * s, alpha = alpha, filter = if (pool) POOL[i % POOL.size] else if (sunk || f > 0f) sunkBallFilter else ballFilter)
             if (f > 0f) continue
             // Specular highlight of the room light; it slides as the phone tilts.
             var hx = -0.32f + lx * 0.5f
@@ -465,6 +495,11 @@ class BoardRenderer(private val theme: BoardTheme, private val layers: RenderLay
         private const val SHADOW_DROP = 18f
         private const val SHADOW_ALPHA = 0.55f
         private const val SHADOW_SCALE = 0.125f
+        private val NO_FLAGS = FloatArray(0)
+        /** Pool balls: yellow, red, blue, and a purple one. */
+        private val POOL = arrayOf(0xFFFFC928, 0xFFE8402E, 0xFF3F7BE8, 0xFF9B4FD0).map {
+            ColorFilter.lighting(Color(it), Color(it).let { c -> Color(c.red * 0.2f, c.green * 0.2f, c.blue * 0.2f) })
+        }
         private val HIGHLIGHT = Color(1f, 1f, 1f, 0.95f)
 
         /** Board units the frame adds on each side, for layout. */

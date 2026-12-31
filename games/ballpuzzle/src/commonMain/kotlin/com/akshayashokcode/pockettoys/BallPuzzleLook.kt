@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -22,7 +23,18 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import com.akshayashokcode.pockettoys.board.BoardRenderer
 import com.akshayashokcode.pockettoys.board.BoardTheme
+import com.akshayashokcode.pockettoys.engine.Depth
+import com.akshayashokcode.pockettoys.engine.DexterityBoard
+import com.akshayashokcode.pockettoys.engine.FixedTilt
+import com.akshayashokcode.pockettoys.engine.Floor
+import com.akshayashokcode.pockettoys.engine.HoleSpec
+import com.akshayashokcode.pockettoys.engine.Level
+import com.akshayashokcode.pockettoys.engine.Obstacles
+import com.akshayashokcode.pockettoys.engine.River
+import com.akshayashokcode.pockettoys.engine.Tornado
+import com.akshayashokcode.pockettoys.engine.Tuning
 import com.akshayashokcode.pockettoys.ui.AppStyle
 import com.akshayashokcode.pockettoys.ui.ToyButtons
 import com.akshayashokcode.pockettoys.ui.ToyMaterial
@@ -228,6 +240,18 @@ private fun DrawScope.phoneWithToy(tipX: Float, tipY: Float, balls: FloatArray) 
     }
 }
 
+/** The board on the last how-to page. */
+private val SURPRISES = Level(
+    "Surprises",
+    listOf(HoleSpec(840f, 700f, Depth.DEEP)),
+    starts = floatArrayOf(100f, 330f),
+    obstacles = Obstacles(
+        rivers = listOf(River(300f, 0f, 520f, DexterityBoard.SIZE, 0f, 533f)),
+        tornadoes = listOf(Tornado(floatArrayOf(740f, 240f, 740f, 420f), 3.6f)),
+    ),
+    floor = Floor.MEADOW,
+)
+
 /** How to play: hold flat, tilt to roll, settle every ball, mind the holes. */
 val BallPuzzleHowTo = listOf(
     HowToPage("Hold it flat", "Hold your phone flat, face up,\nlike the little puzzle in your palm.") { m ->
@@ -270,6 +294,20 @@ val BallPuzzleHowTo = listOf(
                 else -> Pair(0.88f - (d - 1.36f), 0.8f)
             }
             toy(floatArrayOf(0.3f, 0.8f), floatArrayOf(bx, by), path = path, pit = floatArrayOf(0.5f, 0.38f, 0.66f, 0.62f, 0.3f, 0.5f))
+        }
+    },
+    HowToPage("Expect surprises", "Rivers sweep you along. Tornadoes throw\nyou back. New tricks keep turning up.") { m ->
+        val t by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing)))
+        val board = remember { DexterityBoard(Tuning(), FixedTilt(), level = SURPRISES) }
+        val renderer = remember { BoardRenderer(BallPuzzleBoard) }
+        Canvas(m) {
+            // Rolls right, is carried down by the river, and settles.
+            val x = 100f + 740f * (t * 1.25f).coerceAtMost(1f)
+            val y = 330f + 300f * ((x - 300f) / 220f).coerceIn(0f, 1f) + 70f * ((x - 520f) / 320f).coerceIn(0f, 1f)
+            board.showAt(x, y, t * 3.6f)
+            val s = size.minDimension / (DexterityBoard.SIZE + 2 * BoardRenderer.MARGIN + 30f)
+            renderer.prepare(s, board.level)
+            renderer.draw(this, board, (size.width - DexterityBoard.SIZE * s) / 2f, (size.height - DexterityBoard.SIZE * s) / 2f, s)
         }
     },
 )

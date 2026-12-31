@@ -17,6 +17,14 @@ interface BoardEvents {
     fun trapped() {}
     /** A ball reached a checkpoint: falling now brings it back here. */
     fun checkpoint() {}
+    /** A tornado picked a ball up to throw it back. */
+    fun whirled() {}
+    /** A ball rolled into a river. */
+    fun splashed(strength: Float) {}
+    /** A ball went through a portal. */
+    fun teleported() {}
+    /** A ball pressed a button: its door opens. */
+    fun doorOpened() {}
     /** A seated ball is close to rolling out; repeats faster as [intensity] rises. */
     fun warning(intensity: Float) {}
     fun seatedCountChanged(count: Int, total: Int) {}

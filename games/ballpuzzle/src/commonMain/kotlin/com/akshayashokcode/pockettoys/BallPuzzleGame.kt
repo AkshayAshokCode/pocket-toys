@@ -55,6 +55,7 @@ import com.akshayashokcode.pockettoys.ui.PlayBar
 import com.akshayashokcode.pockettoys.ui.Session
 import com.akshayashokcode.pockettoys.ui.TargetBadge
 import com.akshayashokcode.pockettoys.ui.goalText
+import com.akshayashokcode.pockettoys.engine.BallPuzzleLevels
 import com.akshayashokcode.pockettoys.engine.BallTargets
 import com.akshayashokcode.pockettoys.engine.DailyBoards
 import androidx.compose.foundation.layout.width
@@ -78,6 +79,9 @@ import kotlin.time.TimeSource
 private const val DESIGN_W = 1080f
 private const val DESIGN_H = 1920f
 
+/** This many setbacks on an unsolved level, and the hint offers the next one. */
+private const val STUCK_AFTER = 8
+
 /** HUD state, updated from board events (rare) and the frame loop (10 times a second). */
 private class Hud : BoardEvents {
     val seated: MutableIntState = mutableIntStateOf(0)
@@ -100,6 +104,12 @@ private class Hud : BoardEvents {
         seated.intValue = count
         this.total.intValue = total
     }
+
+    /** Falls and throw-backs on this level, restarts included. */
+    val setbacks = mutableIntStateOf(0)
+
+    override fun trapped() { setbacks.intValue++ }
+    override fun whirled() { setbacks.intValue++ }
 
     override fun solved(seconds: Float) {
         newBest.value = onSolved(seconds)
@@ -259,7 +269,7 @@ fun BallPuzzleGame(
             h.levelIndex.intValue = if (daily) 0 else services.startLevel.takeIf { it in levels.indices } ?: progress.current
             h.onSolved = { seconds ->
                 val before = starsNow()
-                val best = record?.record(seconds, targets[0].stars(seconds)) ?: progress.solved(h.levelIndex.intValue, seconds)
+                val best = record?.record(seconds, targets[0].stars(seconds)) ?: progress.solved(h.levelIndex.intValue, seconds, opens = BallPuzzleLevels.OPENS)
                 h.unlocked.value = collection.openedBetween(before, starsNow()).joinToString(", ") { it.name }
                 best
             }
@@ -277,6 +287,7 @@ fun BallPuzzleGame(
     fun play(index: Int) {
         hud.solvedSeconds.floatValue = -1f
         hud.pickerOpen.value = false
+        if (index != hud.levelIndex.intValue) hud.setbacks.intValue = 0
         hud.levelIndex.intValue = index
         if (!daily) progress.current = index
         loop.level()
@@ -358,7 +369,10 @@ fun BallPuzzleGame(
                             Spacer(Modifier.width(u.dp(36f)))
                             TargetBadge(targets[index], tenths / 10f, u, style)
                         }
-                        val hint = playLevels[index].hint
+                        // After a run of bad luck, say there's another way on.
+                        val stuck = !daily && hud.setbacks.intValue >= STUCK_AFTER && index < playLevels.lastIndex &&
+                            progress.best(index) == null && progress.isOpen(index + 1)
+                        val hint = if (stuck) "tricky one! level ${index + 2} is open too" else playLevels[index].hint
                         if (hint.isNotEmpty()) Label(hint, u.sp(32f), style.inkSoft, FontWeight.SemiBold)
                     }
                 }
