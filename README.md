@@ -39,8 +39,9 @@ game.
 
 The iOS bundle IDs get the team ID appended (`Config.xcconfig`) during development.
 
-App names and icons are placeholders until each app's store release. An app ID can't
-change after its first store upload, so settle it before then.
+Each game's icon is drawn in `docs/icons` (the iPhone icon and the Android foreground);
+the playground still has the template icon. An app ID can't change after its first store
+upload, so settle it before then.
 
 Each Android app is a `GameActivity` subclass (in `core`) with one line of content:
 
