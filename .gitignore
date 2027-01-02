@@ -17,3 +17,8 @@ node_modules/
 !*.xcodeproj/project.xcworkspace/
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
+
+# The Google Play upload key and its passwords.
+keystore.properties
+*.jks
+*.keystore
